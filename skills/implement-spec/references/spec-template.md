@@ -1,6 +1,6 @@
-# 实现 Spec 模板与双形态示例（按需查阅）
+# 实现 Spec 模板与三形态示例（按需查阅）
 
-> 输出 `docs/spec/<slug>.md`（个人仓）或 `.agent-work/spec/<slug>.md`（大仓 `local` 模式）时照此骨架组织，无关小节省略。
+> 输出 `docs/spec/<slug>.md`（个人仓）或 `.agent-work/spec/<slug>.md`（大仓 `local` / 多仓 `multi-repo` 伞目录）时照此骨架组织，无关小节省略。
 
 ## 1. 标准 Spec 骨架
 
@@ -51,7 +51,7 @@ Call site:
 
 ## Dependencies
 
-| 依赖 | 类别 | 生产适配器 | 测试替身 |
+| 依赖 | 类别 | 生产适配器 | 模拟实现（Mock/Fake） |
 | --- | --- | --- | --- |
 | 主数据库 | local-substitutable | 连接池实例 | 本地内存/临时库 |
 | 外部支付网关 | true-external | `PaymentClient` | `FakePayment` |
@@ -72,3 +72,34 @@ Call site:
 - 头部写 `Source: none`，无需上游哈希检查，完工仅归档 Spec。
 - `Behavior map` 改为映射「保留的既有外部不变量 → 目标模块 → 表征测试名」。
 - **`Steps` 第 1 步固定用于核验或补齐表征测试（Characterization Tests）**（既有测试已充分覆盖时直接复用验证全绿，有缺口则先补齐），第 2 步起才拆模块、换实现与清理旧代码，最后一步再做等价测试迁移或清理旧冗余入口。
+
+## 3. 多仓集成 / 构建配置轻量示例（`multi-repo` / infra）
+
+适用于跨多个子仓改配置、构建脚本、`podspec` / `xcconfig`、签名或集成接线的任务：
+
+````markdown
+# <跨仓集成目标标题>：implement spec
+
+Source: `docs/design.md` @ `<git-blob-sha>`
+
+## Repo map
+
+| 子仓 | 分支 / 目标 | 改动职责 | 不碰边界 |
+| --- | --- | --- | --- |
+| `SubA` | `feat/x` | 新增独立 Pod 封装与公开入口 | 不改主壳调度逻辑 |
+| `SubB` | `adapt/x` | 调整 `.xcconfig` 与 `dependencies` 配置 | 不直接修改第三方二进制源码 |
+
+## External blockers
+
+- `[外部审批] 真机 UDID / 企业证书签发（预计 T+2）`：第 1、2 步本地配置与 Mock 验证不依赖此项，可先落地；第 3 步真机 APNS 联调等待解除后执行。
+
+## Steps
+
+1. `[SubA]` 配置新模块 spec 并校验 pod lint 合法. After: none. Check: `pod spec lint SubA/SubA.podspec --quick`
+2. `[SubB]` 挂载 SubA 依赖并无签名编译通过. After: 1. Check: `xcodebuild -workspace App.xcworkspace -scheme App CODE_SIGNING_ALLOWED=NO build`
+3. `[SubA, SubB]` 接入真机签名并完成端到端联调验收. After: 2. Check: `<端到端脚本或真机验证命令>`
+
+## Not this
+
+- 不顺手升级无关三方 Pod 版本或重构未涉及业务模块。
+````

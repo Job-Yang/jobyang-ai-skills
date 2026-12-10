@@ -35,7 +35,7 @@ class EngineeringFlowPluginTests(unittest.TestCase):
             self.assertIn(marker, text)
 
         skills_dir = REPO_ROOT / "skills"
-        for name in ("implement-spec", "spec-battle", "go-work", "code-bugfix", "diff-review", "pr-prep", "vdd"):
+        for name in ("implement-spec", "spec-battle", "go-work", "code-bugfix", "code-audit", "code-review", "vdd"):
             self.assertIn(name, text)
             self.assertTrue((skills_dir / name / "SKILL.md").is_file(), f"missing skill {name}")
 

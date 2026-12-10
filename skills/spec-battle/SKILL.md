@@ -1,6 +1,6 @@
 ---
 name: spec-battle
-description: "写代码前对方案、需求或实现计划做干净上下文盲审：独立核实源码提四件套异议，答辩后交人裁决。触发：「开工前帮我把把关」「挑下方案毛病」「看看有没有隐藏坑」「battle 一下」。不适用：审代码改动（diff-review）或修 Bug。"
+description: "写代码前对方案、需求或实现计划做干净上下文盲审：独立核实源码提四件套异议，答辩后交人裁决。触发：「开工前帮我把把关」「挑下方案毛病」「看看有没有隐藏坑」「battle 一下」。不适用：审代码改动（code-audit）或修 Bug。"
 ---
 
 # Spec Battle · 方案与规格对抗盲审
@@ -14,8 +14,8 @@ description: "写代码前对方案、需求或实现计划做干净上下文盲
 1. **选定对象与工作区**：按 [工程工作区契约](references/engineering-workspace.md) 定位开放文档（归档 Spec 只做记录不再对抗）。
 2. **版本钉死与漂移熔断**：
    - 用配套 [workspace_guard.py](scripts/workspace_guard.py) 运行 `python3 <skill_dir>/scripts/workspace_guard.py hash <doc>` 记录本次对抗基线短摘要；
-   - 若审阅对象是实现 Spec，先运行 `python3 <skill_dir>/scripts/workspace_guard.py verify-hash --spec <spec.md> --root <目标仓路径>`；**上游需求已漂移报 1 条 `blocker` 并提醒用户确认是否先回 `implement-spec` 同步**；
-   - 运行 `python3 <skill_dir>/scripts/workspace_guard.py progress --spec <spec.md> --root <目标仓路径>`：已落盘步骤属既有代码（若要审改交给 `diff-review`），本轮只审尚未落地步骤及其接口契约。
+   - 若审阅对象是实现 Spec，先运行 `python3 <skill_dir>/scripts/workspace_guard.py verify-hash --spec <spec.md> --root <目标仓或工作区路径>`；**上游需求已漂移报 1 条 `blocker` 并提醒用户确认是否先回 `implement-spec` 同步**；
+   - 运行 `python3 <skill_dir>/scripts/workspace_guard.py progress --spec <spec.md> --root <目标仓或工作区路径>`：已落盘步骤属既有代码（若要审改交给 `code-audit`），本轮只审尚未落地步骤及其接口契约。
 
 ## 2. 选定独立检察视角（防自我确认偏误）
 

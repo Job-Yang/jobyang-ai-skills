@@ -2,17 +2,18 @@
 
 > 本文件定义研发类技能进代码仓后的统一工作区落位、上游锚点、进度状态与前后交接契约，按需查阅。
 
-## 一、三态工作区自动适配
+## 一、四态工作区自动适配
 
-研发技能同时服务**个人独立仓**与**多人协作公司大仓**，按仓库现状自动选择落位（支持人工显式指定 `--mode` 覆盖）：
+研发技能同时服务**个人独立仓**、**多人协作公司大仓**与**多仓工作区（如伞目录下并列多个子仓）**，按工作区现状自动选择落位（支持人工显式指定 `--mode` 覆盖）：
 
 | 模式 | 适用场景 | 文档与Spec落位 | 进度与归档机制 | 对共享仓影响 |
 | --- | --- | --- | --- | --- |
 | `repo` | 个人项目或团队允许工作流文档入仓（已存在 `docs/spec` 或 `docs/feature`） | `docs/feature/<slug>.md`、`docs/spec/<slug>.md`、`docs/GLOSSARY.md`、`AGENTS.md` | 1 步 1 提交并附带 `Spec-Step: <slug>#<n>` trailer；完工用 `git mv` 移入 `docs/spec/archived/<YYYY-MM-DD>-<slug>.md` 并配 `.ignore`（内容 `*`） | 入库随项目演进 |
 | `local` | **多人公司大仓默认**（常规 Git 仓且无 `docs/spec`） | `.agent-work/feature/<slug>.md`、`.agent-work/spec/<slug>.md`、`.agent-work/GLOSSARY.md` | 把 `.agent-work/` 仅追加进本机私有 `.git/info/exclude`（用 `git rev-parse --git-path info/exclude` 兼容 worktree）；进度记于 `.agent-work/state/<slug>.json` 或按步提交；完工归档至 `.agent-work/spec/archived/<YYYY-MM-DD>-<slug>.md` 配 `.ignore` | **零污染**：不改共享 `.gitignore`，不混入 PR diff |
-| `ephemeral` | 非 Git 目录、一次性提问或极小单文件修改 | 对话内直接交付，不建持久化工作目录 | 对话内完成即止 | 无磁盘残留 |
+| `multi-repo` | **外层多仓伞目录默认**（目录自身非 Git 或为空未提交壳 `.git`，下辖多子 Git 仓） | `<工作区根>/.agent-work/feature/<slug>.md`、`<工作区根>/.agent-work/spec/<slug>.md`、`<工作区根>/.agent-work/GLOSSARY.md` | 进度记于 `.agent-work/state/<slug>.json`，完工归档至 `.agent-work/spec/archived/<YYYY-MM-DD>-<slug>.md` 配 `.ignore`（若有空壳 `.git` 同步写入 `.git/info/exclude`） | **零污染**：绝不改动各子仓 `.git` 或工作区状态 |
+| `ephemeral` | 纯非 Git 目录（且不含子 Git 仓）、一次性提问或极小单文件修改 | 对话内直接交付，不建持久化工作目录 | 对话内完成即止 | 无磁盘残留 |
 
-可用配套 `workspace_guard.py detect` 自动识别模式，用 `init-local` 初始化零污染隐藏工作区（携带该脚本的技能位于其 `<skill_dir>/scripts/workspace_guard.py`，跨目录执行时加 `--root <目标仓路径>`）。
+可用配套 `workspace_guard.py detect` 自动识别模式，用 `init-local` 初始化零污染隐藏工作区（兼容 `local` 与 `multi-repo`；携带该脚本的技能位于其 `<skill_dir>/scripts/workspace_guard.py`，跨目录执行时加 `--root <目标仓或工作区路径>`）。
 
 ## 二、当前态原则与防污染纪律
 

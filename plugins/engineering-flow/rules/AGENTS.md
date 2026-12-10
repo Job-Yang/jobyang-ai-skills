@@ -7,5 +7,5 @@
 3. **复杂任务按需主动调用技能与命令**：
    - 跨模块新功能、大重构或长周期断点续跑：按需用 `implement-spec` / `spec-battle` / `go-work` 及 `workspace_guard.py`；
    - 根因不明、偶现或首轮修不好的复杂故障：按需用 `code-bugfix` 建红灯复现回路与假设证伪；
-   - 发 PR/MR 前审查、拆包与终审验收：按需用 `diff-review`（`diff_surface.py`）、`pr-prep`（`pr_visual_report.py`）或 `vdd`。
-4. **特定工程已有专属流程时按其约定执行**：若代码仓已配置专属构建／验证流水线或工程规范文件，优先遵循该仓既有约定，不强行套用通用流程。
+   - 改动评审、排雷与终审验收：按需用 `code-review`（`review_workbench.py`）、`code-audit`（`diff_surface.py`）或 `vdd`；高风险或 UI 改动且本机装有 `iloop` 时，可按需用无状态 `iloop impact`／`iloop brief`／`iloop gate` 机验收口，不强制重状态机。
+4. **特定工程已有专属流程时按其约定执行**：若代码仓已配置专属构建／验证流水线或工程规范文件，优先遵循该仓既有约定，不强行套用通用流程；若当前环境已装团队研发平台路由技能，涉及端侧真机、构建发布、线上日志或平台查询时优先按其路由调用真实工具，不盲猜命令。

@@ -32,7 +32,7 @@ note: <仅列后续步骤必须知道的命名或细节，没有写 none>
    ```bash
    git worktree add --detach "${TMPDIR:-/tmp}/go-work-<slug>-<n>" HEAD
    ```
-   若仓库冷启动构建耗时达分钟级（如大型 Rust / C++ / iOS 工程），直接改为单工作树串行推进，避免每路重复拉依赖与冷编译浪费时间。
+   若仓库冷启动构建耗时达分钟级（如大型 Rust / C++ / iOS 工程），直接改为单工作树串行推进，避免每路重复拉依赖与冷编译浪费时间。`multi-repo` 伞目录模式同样在既有工作区串行推进，并将全部 Git 操作限定在具体改动子仓内，不在非 Git 伞目录执行 `git worktree`。
 2. **收编与冲突处理**：
    - 核对提交摘要：`git show --stat --format='%h %s%n%(trailers:key=Spec-Step,valueonly)' <sha>`；
    - 按步号从小到大 `git cherry-pick <sha>` 回主工作树并重跑该步 `Check`；若遇冲突，立刻 `git cherry-pick --abort` 并在新 `HEAD` 上单独重跑该步，随后 `git worktree remove --force <path>`。

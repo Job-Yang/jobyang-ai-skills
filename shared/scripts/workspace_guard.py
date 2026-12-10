@@ -38,6 +38,19 @@ STEP_RE = re.compile(r"^(\d+)\.\s+(.*)$")
 AFTER_RE = re.compile(r"\bAfter:\s*([^\n.;。；]+)", re.I)
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+SKIP_SCAN_DIRS = {
+    ".git",
+    "Pods",
+    "node_modules",
+    "build",
+    "DerivedData",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "target",
+    ".agent-work",
+}
 
 
 def validate_slug(slug: str) -> str:
@@ -65,17 +78,100 @@ def git_root(start: Path) -> Path | None:
     return Path(out).resolve() if rc == 0 and out else None
 
 
+def is_unborn_empty_git_repo(repo_root: Path) -> bool:
+    rc_head, _, _ = run_git(["rev-parse", "--verify", "HEAD"], repo_root)
+    if rc_head == 0:
+        return False
+    rc_ls, ls_out, _ = run_git(["ls-files"], repo_root)
+    return rc_ls == 0 and not ls_out.strip()
+
+
+def discover_child_repos(start: Path, max_depth: int = 2) -> list[Path]:
+    resolved = start.resolve()
+    if not resolved.exists() or not resolved.is_dir():
+        return []
+    home_dir = Path.home().resolve()
+    broad_blocked = {
+        Path(resolved.anchor).resolve(),
+        home_dir,
+        home_dir.parent,
+        Path("/tmp").resolve(),
+    }
+    if resolved in broad_blocked:
+        return []
+
+    repos: list[Path] = []
+    seen: set[Path] = set()
+
+    def _walk(cur: Path, depth: int) -> None:
+        if depth > max_depth:
+            return
+        try:
+            entries = sorted(cur.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+        for entry in entries:
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            name = entry.name
+            if name.startswith(".") or name in SKIP_SCAN_DIRS:
+                continue
+            if (entry / ".git").exists():
+                repo_resolved = entry.resolve()
+                if repo_resolved not in seen:
+                    seen.add(repo_resolved)
+                    repos.append(repo_resolved)
+                continue
+            if depth < max_depth:
+                _walk(entry, depth + 1)
+
+    _walk(resolved, 1)
+    return sorted(repos)
+
+
+def detect_multi_repo_root(start: Path, max_depth: int = 2) -> tuple[Path, list[Path]] | None:
+    resolved = start.resolve()
+    if not resolved.exists() or not resolved.is_dir():
+        return None
+    groot = git_root(resolved)
+    if groot is not None:
+        if groot == resolved and is_unborn_empty_git_repo(groot):
+            children = discover_child_repos(resolved, max_depth)
+            if children:
+                return resolved, children
+        return None
+    children = discover_child_repos(resolved, max_depth)
+    if children:
+        return resolved, children
+    return None
+
+
+def workspace_root_for_path(path: Path) -> Path | None:
+    resolved = path.resolve()
+    for candidate in (resolved, *resolved.parents):
+        if candidate.name == ".agent-work":
+            umbrella = candidate.parent
+            if detect_multi_repo_root(umbrella) is not None or git_root(umbrella) == umbrella:
+                return umbrella
+            break
+    if resolved.is_dir():
+        multi = detect_multi_repo_root(resolved)
+        if multi is not None:
+            return multi[0]
+    return git_root(resolved)
+
+
 def resolve_repo_root(root_arg: str | None, spec_path: Path | None = None) -> Path | None:
-    """解析目标仓库根目录：未显式指定 --root 时优先跟随 Spec 所在仓库，避免跨仓误判。"""
+    """解析目标工作区根目录：未显式指定 --root 时优先跟随 Spec 所在工作区，避免跨仓误判。"""
     explicit_root = Path(root_arg).resolve() if root_arg else None
-    spec_root = git_root(spec_path.parent) if spec_path is not None else None
+    spec_root = workspace_root_for_path(spec_path.parent) if spec_path is not None else None
     if root_arg and root_arg != ".":
-        return (git_root(explicit_root) if explicit_root is not None else None) or spec_root
+        return (workspace_root_for_path(explicit_root) if explicit_root is not None else None) or spec_root
     if spec_root is not None:
         return spec_root
     if explicit_root is None:
         return None
-    er = git_root(explicit_root)
+    er = workspace_root_for_path(explicit_root)
     if er is not None and spec_path is not None:
         try:
             spec_path.resolve().relative_to(er)
@@ -90,10 +186,73 @@ def git_blob_sha1(path: Path) -> str:
     return hashlib.sha1(header + data).hexdigest()
 
 
+def _agent_work_info(mode: str, root: Path, children: list[Path] | None = None) -> dict:
+    """构造 local 或 multi-repo 模式下的 .agent-work 路径映射字典。"""
+    work_dir = root / ".agent-work"
+    info: dict = {
+        "mode": mode,
+        "root": str(root),
+        "work_dir": str(work_dir),
+        "feature_dir": str(work_dir / "feature"),
+        "spec_dir": str(work_dir / "spec"),
+        "archived_dir": str(work_dir / "spec" / "archived"),
+        "state_dir": str(work_dir / "state"),
+        "glossary": str(work_dir / "GLOSSARY.md"),
+    }
+    if children is not None:
+        info["repos"] = [str(r) for r in children]
+    return info
+
+
+def _init_agent_work_dirs(root: Path) -> tuple[Path, Path]:
+    """创建 .agent-work 子目录与归档隔离 .ignore 文件。"""
+    work = root / ".agent-work"
+    for sub in ("feature", "spec", "state"):
+        (work / sub).mkdir(parents=True, exist_ok=True)
+    ignore_file = ensure_ignore_file(work / "spec" / "archived")
+    return work, ignore_file
+
+
+def _ensure_git_info_exclude(repo_root: Path) -> tuple[Path | None, bool, str | None]:
+    """幂等将 .agent-work/ 追加到本机 .git/info/exclude，返回 (路径, 是否新增, 错误信息)。"""
+    rc, exclude_rel, err = run_git(["rev-parse", "--git-path", "info/exclude"], repo_root)
+    if rc != 0 or not exclude_rel:
+        return None, False, err or "unknown git-path error"
+    exclude_path = Path(exclude_rel) if os.path.isabs(exclude_rel) else (repo_root / exclude_rel)
+    exclude_path.parent.mkdir(parents=True, exist_ok=True)
+    current = exclude_path.read_text(encoding="utf-8") if exclude_path.is_file() else ""
+    entries = {ln.strip() for ln in current.splitlines() if ln.strip() and not ln.strip().startswith("#")}
+    if ".agent-work/" in entries or ".agent-work" in entries:
+        return exclude_path, False, None
+    prefix = "" if (not current or current.endswith("\n")) else "\n"
+    exclude_path.write_text(current + prefix + ".agent-work/\n", encoding="utf-8")
+    return exclude_path, True, None
+
+
 def detect_mode(start: Path, force_mode: str = "auto") -> dict:
     start = start.resolve()
+    if force_mode == "ephemeral":
+        return {
+            "mode": "ephemeral",
+            "root": str(start),
+            "work_dir": None,
+            "feature_dir": None,
+            "spec_dir": None,
+            "archived_dir": None,
+            "state_dir": None,
+            "glossary": None,
+        }
+
+    multi = detect_multi_repo_root(start)
+    if force_mode == "multi-repo":
+        if multi is None:
+            sys.exit(f"错误：目录 {start} 未包含子 Git 仓库，无法使用 multi-repo 模式")
+        return _agent_work_info("multi-repo", multi[0], multi[1])
+    if multi is not None and force_mode in ("auto", "local"):
+        return _agent_work_info("multi-repo" if force_mode == "auto" else "local", multi[0], multi[1])
+
     root = git_root(start)
-    if force_mode == "ephemeral" or (force_mode == "auto" and root is None):
+    if force_mode == "auto" and root is None:
         return {
             "mode": "ephemeral",
             "root": str(start),
@@ -128,17 +287,7 @@ def detect_mode(start: Path, force_mode: str = "auto") -> dict:
             "glossary": str(work_dir / "GLOSSARY.md"),
         }
 
-    work_dir = root / ".agent-work"
-    return {
-        "mode": "local",
-        "root": str(root),
-        "work_dir": str(work_dir),
-        "feature_dir": str(work_dir / "feature"),
-        "spec_dir": str(work_dir / "spec"),
-        "archived_dir": str(work_dir / "spec" / "archived"),
-        "state_dir": str(work_dir / "state"),
-        "glossary": str(work_dir / "GLOSSARY.md"),
-    }
+    return _agent_work_info("local", root)
 
 
 def ensure_ignore_file(archived_dir: Path) -> Path:
@@ -159,30 +308,37 @@ def cmd_detect(args: argparse.Namespace) -> int:
 
 
 def cmd_init_local(args: argparse.Namespace) -> int:
-    root = git_root(Path(args.root).resolve())
-    if root is None:
-        print("错误：当前目录不是 Git 仓库，跳过 .agent-work 初始化（请改用 ephemeral 模式）", file=sys.stderr)
-        return 1
-    work = root / ".agent-work"
-    for sub in ("feature", "spec", "state"):
-        (work / sub).mkdir(parents=True, exist_ok=True)
-    ignore_file = ensure_ignore_file(work / "spec" / "archived")
+    start = Path(args.root).resolve()
+    multi = detect_multi_repo_root(start)
+    if multi is not None:
+        root, children = multi
+        work, ignore_file = _init_agent_work_dirs(root)
+        exclude_path, added_exclude, _ = (
+            _ensure_git_info_exclude(root) if git_root(root) == root else (None, False, None)
+        )
+        print(json.dumps({
+            "mode": "multi-repo",
+            "root": str(root),
+            "work_dir": str(work),
+            "archived_ignore": str(ignore_file),
+            "exclude_file": str(exclude_path) if exclude_path is not None else None,
+            "exclude_updated": added_exclude,
+            "repos": [str(r) for r in children],
+        }, ensure_ascii=False, indent=2))
+        return 0
 
-    rc, exclude_rel, err = run_git(["rev-parse", "--git-path", "info/exclude"], root)
-    if rc != 0 or not exclude_rel:
+    root = git_root(start)
+    if root is None:
+        print("错误：当前目录既不是 Git 仓库，也不包含子 Git 仓库，跳过 .agent-work 初始化（请改用 ephemeral 模式）", file=sys.stderr)
+        return 1
+    work, ignore_file = _init_agent_work_dirs(root)
+    exclude_path, added_exclude, err = _ensure_git_info_exclude(root)
+    if exclude_path is None:
         print(f"错误：无法定位 git info/exclude：{err}", file=sys.stderr)
         return 1
-    exclude_path = Path(exclude_rel) if os.path.isabs(exclude_rel) else (root / exclude_rel)
-    exclude_path.parent.mkdir(parents=True, exist_ok=True)
-    current = exclude_path.read_text(encoding="utf-8") if exclude_path.is_file() else ""
-    entries = {ln.strip() for ln in current.splitlines() if ln.strip() and not ln.strip().startswith("#")}
-    added_exclude = False
-    if ".agent-work/" not in entries and ".agent-work" not in entries:
-        prefix = "" if (not current or current.endswith("\n")) else "\n"
-        exclude_path.write_text(current + prefix + ".agent-work/\n", encoding="utf-8")
-        added_exclude = True
 
     print(json.dumps({
+        "mode": "local",
         "root": str(root),
         "work_dir": str(work),
         "archived_ignore": str(ignore_file),
@@ -491,7 +647,11 @@ def cmd_archive(args: argparse.Namespace) -> int:
     root = resolve_repo_root(args.root, spec_path) or spec_path.parent
     mode = args.mode
     if mode == "auto":
-        mode = "local" if ".agent-work" in spec_path.parts else detect_mode(root, "auto")["mode"]
+        det = detect_mode(root, "auto")
+        if ".agent-work" in spec_path.parts:
+            mode = "multi-repo" if det["mode"] == "multi-repo" else "local"
+        else:
+            mode = det["mode"]
     if mode == "ephemeral":
         print("错误：ephemeral（非 Git 目录）模式不支持持久化 archive 归档", file=sys.stderr)
         return 1
@@ -501,7 +661,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
     except ValueError as e:
         print(f"错误：{e}", file=sys.stderr)
         return 1
-    archived_dir = (root / ".agent-work" / "spec" / "archived") if mode == "local" else (root / "docs" / "spec" / "archived")
+    archived_dir = (root / ".agent-work" / "spec" / "archived") if mode in ("local", "multi-repo") else (root / "docs" / "spec" / "archived")
     ignore_file = ensure_ignore_file(archived_dir)
     dest = archived_dir / f"{date_str}-{slug}.md"
     suffix = 2
@@ -548,7 +708,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_det = sub.add_parser("detect")
     p_det.add_argument("--root", default=".")
-    p_det.add_argument("--mode", choices=["auto", "repo", "local", "ephemeral"], default="auto")
+    p_det.add_argument("--mode", choices=["auto", "repo", "local", "multi-repo", "ephemeral"], default="auto")
     p_det.set_defaults(func=cmd_detect)
 
     p_init = sub.add_parser("init-local")
@@ -575,13 +735,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--step", type=int, required=True)
     p_rec.add_argument("--sha", required=True)
     p_rec.add_argument("--root", default=".")
-    p_rec.add_argument("--mode", choices=["auto", "repo", "local"], default="auto")
+    p_rec.add_argument("--mode", choices=["auto", "repo", "local", "multi-repo"], default="auto")
     p_rec.add_argument("--spec", default=None)
     p_rec.set_defaults(func=cmd_record_step)
 
     p_arc = sub.add_parser("archive")
     p_arc.add_argument("--spec", required=True)
-    p_arc.add_argument("--mode", choices=["auto", "repo", "local"], default="auto")
+    p_arc.add_argument("--mode", choices=["auto", "repo", "local", "multi-repo"], default="auto")
     p_arc.add_argument("--root", default=".")
     p_arc.add_argument("--slug", default=None)
     p_arc.add_argument("--date", default=None)

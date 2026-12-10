@@ -104,8 +104,9 @@ def main() -> int:
 
     unittest_skills = [
         "ai-briefing",
+        "code-audit",
         "code-bugfix",
-        "diff-review",
+        "code-review",
         "engineering-docs",
         "go-work",
         "haohao-shuohua",
@@ -113,7 +114,6 @@ def main() -> int:
         "me-context",
         "opportunity-radar",
         "opportunity-scorecard",
-        "pr-prep",
         "product-brief",
         "skill-library-keeper",
         "spec-battle",

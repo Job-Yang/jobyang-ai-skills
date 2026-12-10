@@ -524,6 +524,151 @@ class WorkspaceGuardTests(unittest.TestCase):
             self.assertNotEqual(0, bad_arc.returncode)
             self.assertIn("ephemeral", bad_arc.stderr)
 
+    def test_multi_repo_non_git_and_unborn_umbrella_lifecycle(self):
+        guard = REPO_ROOT / "shared" / "scripts" / "workspace_guard.py"
+        env = {**os.environ, **ISOLATED_GIT_ENV}
+        with tempfile.TemporaryDirectory(prefix="wg-multi-") as td:
+            base = Path(td)
+            other_repo = base / "other-git-repo"
+            other_repo.mkdir()
+            self._init_git_repo(other_repo)
+
+            # 1) 纯非 Git 伞目录下辖两个子 Git 仓
+            ws = base / "anc_ws_demo"
+            ws.mkdir()
+            (ws / "docs").mkdir()
+            design = ws / "docs" / "design.md"
+            design.write_text("# Design v1\n", encoding="utf-8")
+            repo_a = ws / "RepoA"
+            repo_b = ws / "RepoB"
+            repo_a.mkdir()
+            repo_b.mkdir()
+            self._init_git_repo(repo_a)
+            self._init_git_repo(repo_b)
+
+            det = wg.detect_mode(ws, "auto")
+            self.assertEqual("multi-repo", det["mode"])
+            self.assertEqual([str(repo_a.resolve()), str(repo_b.resolve())], det["repos"])
+            self.assertEqual(str((ws / ".agent-work" / "spec").resolve()), det["spec_dir"])
+
+            init_r = subprocess.run(
+                [sys.executable, str(guard), "init-local", "--root", str(ws)],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, init_r.returncode, init_r.stderr)
+            init_data = json.loads(init_r.stdout)
+            self.assertEqual("multi-repo", init_data["mode"])
+            self.assertIsNone(init_data["exclude_file"])
+            self.assertFalse(init_data["exclude_updated"])
+            self.assertEqual("", self._git(repo_a, "status", "--short"))
+            self.assertEqual("", self._git(repo_b, "status", "--short"))
+
+            design_sha = wg.git_blob_sha1(design)
+            repo_a_readme = repo_a / "README.md"
+            repo_a_sha = wg.git_blob_sha1(repo_a_readme)
+            spec = ws / ".agent-work" / "spec" / "multi-push.md"
+            spec.write_text(
+                f"# Multi Push Spec\nSource: `docs/design.md` @ `{design_sha}`\n\n"
+                "## Steps\n"
+                "1. Setup podspec. After: none. Check: `true`\n"
+                "2. Wire portal. After: 1. Check: `true`\n",
+                encoding="utf-8",
+            )
+            child_spec = ws / ".agent-work" / "spec" / "child-src.md"
+            child_spec.write_text(
+                f"# Child Src Spec\nSource: `RepoA/README.md` @ `{repo_a_sha}`\n\n"
+                "## Steps\n1. S1. After: none.\n",
+                encoding="utf-8",
+            )
+            ext_spec = ws / ".agent-work" / "spec" / "ext-bad.md"
+            ext_spec.write_text("# Ext\nSource: `/etc/hosts` @ `deadbeef`\n## Steps\n1. S1.\n", encoding="utf-8")
+
+            # 跨目录（cwd 在无关 Git 仓）执行 verify-hash / record-step / progress / archive 均落回伞目录
+            vr_ok = subprocess.run(
+                [sys.executable, str(guard), "verify-hash", "--spec", str(spec)],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, vr_ok.returncode, vr_ok.stdout + vr_ok.stderr)
+            vr_child = subprocess.run(
+                [sys.executable, str(guard), "verify-hash", "--spec", str(child_spec)],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, vr_child.returncode, vr_child.stdout + vr_child.stderr)
+            vr_ext = subprocess.run(
+                [sys.executable, str(guard), "verify-hash", "--spec", str(ext_spec)],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(2, vr_ext.returncode)
+
+            design.write_text("# Design v2\n", encoding="utf-8")
+            vr_drift = subprocess.run(
+                [sys.executable, str(guard), "verify-hash", "--spec", str(spec)],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(2, vr_drift.returncode)
+            design.write_text("# Design v1\n", encoding="utf-8")
+
+            rec = subprocess.run(
+                [sys.executable, str(guard), "record-step", "--slug", "multi-push", "--step", "1", "--sha", "done-local", "--spec", str(spec)],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, rec.returncode, rec.stderr)
+            self.assertFalse((other_repo / ".agent-work").exists())
+            self.assertTrue((ws / ".agent-work" / "state" / "multi-push.json").is_file())
+
+            prog_r = subprocess.run(
+                [sys.executable, str(guard), "progress", "--spec", str(spec)],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, prog_r.returncode, prog_r.stderr)
+            prog = json.loads(prog_r.stdout)
+            self.assertEqual([1], prog["landed"])
+            self.assertEqual([2], prog["ready"])
+
+            arc_r = subprocess.run(
+                [sys.executable, str(guard), "archive", "--spec", str(spec), "--date", "2026-12-09"],
+                cwd=str(other_repo), env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, arc_r.returncode, arc_r.stdout + arc_r.stderr)
+            self.assertEqual("multi-repo", json.loads(arc_r.stdout)["mode"])
+            self.assertTrue((ws / ".agent-work" / "spec" / "archived" / "2026-12-09-multi-push.md").is_file())
+            self.assertEqual("*\n", (ws / ".agent-work" / "spec" / "archived" / ".ignore").read_text(encoding="utf-8"))
+            self.assertEqual("", self._git(repo_a, "status", "--short"))
+            self.assertEqual("", self._git(repo_b, "status", "--short"))
+
+            # 2) 外层存在未提交空壳 .git 的多仓工作区同样识别为 multi-repo，并把 .agent-work/ 写入伞仓 info/exclude
+            unborn_ws = base / "unborn_umbrella"
+            unborn_ws.mkdir()
+            self._git(unborn_ws, "init")
+            sub_x = unborn_ws / "SubX"
+            sub_y = unborn_ws / "SubY"
+            sub_x.mkdir()
+            sub_y.mkdir()
+            self._init_git_repo(sub_x)
+            self._init_git_repo(sub_y)
+
+            self.assertEqual("multi-repo", wg.detect_mode(unborn_ws, "auto")["mode"])
+            init_u = subprocess.run(
+                [sys.executable, str(guard), "init-local", "--root", str(unborn_ws)],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, init_u.returncode, init_u.stderr)
+            init_u_data = json.loads(init_u.stdout)
+            self.assertEqual("multi-repo", init_u_data["mode"])
+            self.assertTrue(init_u_data["exclude_updated"])
+            self.assertNotIn(".agent-work", self._git(unborn_ws, "status", "--short", "--untracked-files=all"))
+            self.assertEqual("", self._git(sub_x, "status", "--short"))
+            self.assertEqual("", self._git(sub_y, "status", "--short"))
+
+            # 3) 无子仓的未提交单仓保持 local（不误判为 multi-repo）
+            unborn_single = base / "unborn_single"
+            unborn_single.mkdir()
+            self._git(unborn_single, "init")
+            self.assertEqual("local", wg.detect_mode(unborn_single, "auto")["mode"])
+
+            # 4) 家目录受保护，永远不扫描并返回 ephemeral
+            self.assertEqual("ephemeral", wg.detect_mode(Path.home(), "auto")["mode"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
