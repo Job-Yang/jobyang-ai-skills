@@ -380,13 +380,14 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
   .cg-node.is-selected rect.cg-box {{ stroke: var(--accent); stroke-width: 2.2; fill: var(--accent-soft); }}
   .cg-edge {{ transition: opacity 0.14s ease; pointer-events: none; }}
   .cg-edge.cg-quiet {{ opacity: 0.26; }}
-  .cg-edge.cg-quiet .cg-edge-lbl {{ display: none; }}
   .cg-edge.cg-sel-edge {{ opacity: 0.94; }}
-  .cg-edge.cg-sel-edge .cg-edge-lbl {{ display: block; }}
   .cg-edge.cg-hi {{ opacity: 1 !important; }}
-  .cg-edge.cg-hi .cg-edge-lbl {{ display: block !important; }}
   .cg-edge.cg-dim {{ opacity: 0.08 !important; }}
-  .cg-edge.cg-dim .cg-edge-lbl {{ display: none !important; }}
+  .cg-edge-lbl {{ pointer-events: none; }}
+  .cg-edge-lbl.cg-quiet {{ display: none; }}
+  .cg-edge-lbl.cg-sel-edge {{ display: block; }}
+  .cg-edge-lbl.cg-hi {{ display: block !important; }}
+  .cg-edge-lbl.cg-dim {{ display: none !important; }}
 
   /* View B: Call Hierarchy Tree */
   .cg-tree {{ margin-top: 10px; display: flex; flex-direction: column; gap: 12px; }}
@@ -1382,7 +1383,7 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
     const repoCnt = (SESSION.scan.repos || []).length;
     const repoMeta = repoCnt > 1 ? `<span style="color:var(--muted);font-weight:600;">${{repoCnt}} 仓</span>` : "";
     const svgHtml = flowOpen
-      ? `<svg width="100%" viewBox="0 0 ${{totalW}} ${{totalH}}" preserveAspectRatio="xMidYMid meet" style="display:block;height:auto;">
+      ? `<svg width="${{totalW}}" height="${{totalH}}" viewBox="0 0 ${{totalW}} ${{totalH}}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:${{totalW}}px;height:auto;margin:0 auto;">
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
@@ -2195,6 +2196,38 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
     return s;
   }}
 
+  function estimateTextPx(text, fontSize) {{
+    const s = String(text || "");
+    let w = 0;
+    for (const ch of s) {{
+      if (ch.charCodeAt(0) < 128) {{
+        if (/[ilI1.,:\\/()\\- ]/.test(ch)) w += 0.36;
+        else if (/[A-ZMW]/.test(ch)) w += 0.68;
+        else w += 0.56;
+      }} else {{
+        w += 1.02;
+      }}
+    }}
+    return w * fontSize;
+  }}
+
+  function clipTextByPx(text, fontSize, maxPx) {{
+    const s = String(text || "").trim();
+    if (!s || estimateTextPx(s, fontSize) <= maxPx) return s;
+    const ellipsisW = estimateTextPx("…", fontSize);
+    let out = "";
+    let used = 0;
+    for (const ch of s) {{
+      const cw = estimateTextPx(ch, fontSize);
+      if (used + cw + ellipsisW > maxPx) {{
+        return (out.replace(/\\s+$/, "") || out) + "…";
+      }}
+      out += ch;
+      used += cw;
+    }}
+    return s;
+  }}
+
   function wrapClassName(name, maxFirstLine) {{
     const str = String(name || "");
     if (str.length <= maxFirstLine) return [str];
@@ -2232,7 +2265,9 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
     if (!cols.length) return "";
 
     const PAD_X = 16, RIGHT_PAD = 24, TOP_PAD = 46, BOTTOM_PAD = 22;
-    const COL_GAP = 86, NODE_H = 82, ROW_GAP = 32;
+    const COL_GAP = cols.length <= 2 ? 140 : (cols.length === 3 ? 120 : 108);
+    const NODE_H = 82, ROW_GAP = 32;
+    const maxLabelTextPx = Math.max(68, COL_GAP - 32);
     const colWidths = cols.map(col => {{
       if (col.layer === "external" && col.items.length <= 2 && col.items.every(n => (n.label || n.id).length <= 16)) {{
         return 160;
@@ -2263,24 +2298,28 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
       }});
     }});
 
-    // 计算跨列边端口分散偏移，防止箭头全挤在同一点
-    const outPorts = new Map();
-    const inPorts = new Map();
+    // 同侧端口统一按对端纵坐标聚合排序，防止入边与出边交叉
+    const sidePorts = new Map();
+    function addSidePort(nodeId, side, item) {{
+      const key = `${{nodeId}}:${{side}}`;
+      if (!sidePorts.has(key)) sidePorts.set(key, []);
+      sidePorts.get(key).push(item);
+    }}
     for (const e of edges) {{
       const p1 = pos.get(e.from), p2 = pos.get(e.to);
       if (!p1 || !p2 || p1.col === p2.col) continue;
-      if (!outPorts.has(e.from)) outPorts.set(e.from, []);
-      if (!inPorts.has(e.to)) inPorts.set(e.to, []);
-      outPorts.get(e.from).push(e);
-      inPorts.get(e.to).push(e);
+      const goRight = p1.col < p2.col;
+      addSidePort(e.from, goRight ? "R" : "L", {{ edge: e, otherY: p2.y, isOut: true }});
+      addSidePort(e.to, goRight ? "L" : "R", {{ edge: e, otherY: p1.y, isOut: false }});
     }}
-    outPorts.forEach(list => list.sort((a, b) => (pos.get(a.to)?.y || 0) - (pos.get(b.to)?.y || 0)));
-    inPorts.forEach(list => list.sort((a, b) => (pos.get(a.from)?.y || 0) - (pos.get(b.from)?.y || 0)));
+    sidePorts.forEach(list => list.sort((a, b) => a.otherY - b.otherY || (a.isOut ? 1 : 0) - (b.isOut ? 1 : 0)));
 
-    function portOffset(list, edge) {{
+    function portOffset(nodeId, side, edge) {{
+      const list = sidePorts.get(`${{nodeId}}:${{side}}`);
       if (!list || list.length <= 1) return 0;
-      const idx = list.indexOf(edge);
-      const step = Math.min(10, 30 / list.length);
+      const idx = list.findIndex(it => it.edge === edge);
+      if (idx < 0) return 0;
+      const step = Math.min(10, 44 / list.length);
       return (idx - (list.length - 1) / 2) * step;
     }}
 
@@ -2324,50 +2363,73 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
         }}
       }} else {{
         const goRight = p1.col < p2.col;
+        const fromSide = goRight ? "R" : "L";
+        const toSide = goRight ? "L" : "R";
         const x1 = goRight ? p1.x + p1.w : p1.x;
         const x2 = goRight ? p2.x : p2.x + p2.w;
-        const y1 = p1.y + NODE_H / 2 + portOffset(outPorts.get(e.from), e);
-        const y2 = p2.y + NODE_H / 2 + portOffset(inPorts.get(e.to), e);
+        const y1 = p1.y + NODE_H / 2 + portOffset(e.from, fromSide, e);
+        const y2 = p2.y + NODE_H / 2 + portOffset(e.to, toSide, e);
         const dx = Math.max(34, Math.abs(x2 - x1) * 0.44);
         const cx1 = goRight ? x1 + dx : x1 - dx;
         const cx2 = goRight ? x2 - dx : x2 + dx;
         pathD = `M ${{x1}} ${{y1}} C ${{cx1}} ${{y1}}, ${{cx2}} ${{y2}}, ${{x2}} ${{y2}}`;
-        const t = 0.68, mt = 1 - t;
+        let t = 0.5;
+        if (Math.abs(p2.col - p1.col) > 1) {{
+          const targetX = goRight ? (p2.x - COL_GAP / 2) : (p2.x + p2.w + COL_GAP / 2);
+          let lo = 0, hi = 1;
+          for (let step = 0; step < 10; step++) {{
+            const mid = (lo + hi) / 2;
+            const mm = 1 - mid;
+            const bx = mm*mm*mm*x1 + 3*mm*mm*mid*cx1 + 3*mm*mid*mid*cx2 + mid*mid*mid*x2;
+            if (goRight ? (bx < targetX) : (bx > targetX)) lo = mid;
+            else hi = mid;
+          }}
+          t = (lo + hi) / 2;
+        }}
+        const mt = 1 - t;
         mx = mt*mt*mt*x1 + 3*mt*mt*t*cx1 + 3*mt*t*t*cx2 + t*t*t*x2;
         my = mt*mt*mt*y1 + 3*mt*mt*t*y1 + 3*mt*t*t*y2 + t*t*t*y2;
       }}
-      const lblText = e.label ? e.label.slice(0, 8) : "";
-      edgeItems.push({{ e, pathD, mx, my, lblText, isSelEdge, isContract, isDashed }});
+      const lblText = e.label ? clipTextByPx(e.label, 9.5, maxLabelTextPx) : "";
+      const lblW = lblText ? Math.ceil(estimateTextPx(lblText, 9.5) + 14) : 0;
+      edgeItems.push({{ e, pathD, mx, my, lblText, lblW, isSelEdge, isContract, isDashed }});
     }}
 
-    // 边标签纵坐标防碰撞错位：在同通道 / 横向接近处拉开至少 19px
+    // 边标签防碰撞与边界保护：夹紧画布并错开重叠标签
     const labeled = edgeItems.filter(it => it.lblText).sort((a, b) => a.my - b.my || a.mx - b.mx);
     for (let i = 0; i < labeled.length; i++) {{
       const cur = labeled[i];
+      const halfW = cur.lblW / 2;
+      cur.mx = Math.max(halfW + 4, Math.min(totalW - halfW - 4, cur.mx));
       cur.my = Math.max(16, Math.min(totalH - 14, cur.my));
       for (let j = 0; j < i; j++) {{
         const prev = labeled[j];
-        if (Math.abs(cur.mx - prev.mx) < 68 && cur.my - prev.my < 19) {{
-          cur.my = prev.my + 19;
+        if (Math.abs(cur.mx - prev.mx) < (cur.lblW + prev.lblW) / 2 + 6 && cur.my - prev.my < 21) {{
+          cur.my = prev.my + 21;
         }}
       }}
       if (cur.my > totalH - 12) cur.my = totalH - 12;
     }}
 
     const renderEdgeItem = (it) => {{
-      const {{ e, pathD, mx, my, lblText, isSelEdge, isContract, isDashed }} = it;
+      const {{ e, pathD, isSelEdge, isContract, isDashed }} = it;
       const stroke = isSelEdge ? "var(--accent)" : (isDashed ? "var(--accent-border)" : "var(--line-strong)");
       const sw = isSelEdge ? "2.1" : "1.4";
       const dashAttr = isDashed ? ' stroke-dasharray="5 3"' : "";
       const marker = (isSelEdge || isDashed) ? "url(#cg-arrow-accent)" : "url(#cg-arrow)";
-      const lblSvg = lblText
-        ? `<g class="cg-edge-lbl"><rect x="${{mx - lblText.length * 5.2 - 5}}" y="${{my - 9}}" width="${{lblText.length * 10.4 + 10}}" height="16" rx="4" fill="var(--surface)" stroke="var(--accent-border)" stroke-width="0.9" /><text x="${{mx}}" y="${{my + 2.5}}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)">${{esc(lblText)}}</text></g>`
-        : "";
       const edgeStateCls = isSelEdge ? "cg-sel-edge" : (isContract ? "cg-quiet cg-contract" : "cg-quiet");
-      return `<g class="cg-edge ${{edgeStateCls}}" data-from="${{esc(e.from)}}" data-to="${{esc(e.to)}}"><path d="${{pathD}}" fill="none" stroke="${{stroke}}" stroke-width="${{sw}}"${{dashAttr}} marker-end="${{marker}}" />${{lblSvg}}</g>`;
+      return `<g class="cg-edge ${{edgeStateCls}}" data-from="${{esc(e.from)}}" data-to="${{esc(e.to)}}"><path d="${{pathD}}" fill="none" stroke="${{stroke}}" stroke-width="${{sw}}"${{dashAttr}} marker-end="${{marker}}" /></g>`;
+    }};
+    const renderEdgeLabel = (it) => {{
+      if (!it.lblText) return "";
+      const {{ e, mx, my, lblText, lblW, isSelEdge, isContract }} = it;
+      const edgeStateCls = isSelEdge ? "cg-sel-edge" : (isContract ? "cg-quiet cg-contract" : "cg-quiet");
+      return `<g class="cg-edge-lbl ${{edgeStateCls}}" data-from="${{esc(e.from)}}" data-to="${{esc(e.to)}}"><rect x="${{mx - lblW / 2}}" y="${{my - 9}}" width="${{lblW}}" height="18" rx="4.5" fill="var(--surface)" stroke="var(--accent-border)" stroke-width="0.9" /><text x="${{mx}}" y="${{my + 3.2}}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)">${{esc(lblText)}}</text></g>`;
     }};
     const edgesSvg = edgeItems.filter(it => !it.isSelEdge).map(renderEdgeItem).join("")
       + edgeItems.filter(it => it.isSelEdge).map(renderEdgeItem).join("");
+    const edgeLabelsSvg = edgeItems.filter(it => !it.isSelEdge).map(renderEdgeLabel).join("")
+      + edgeItems.filter(it => it.isSelEdge).map(renderEdgeLabel).join("");
 
     let nodesSvg = "";
     for (const n of nodes) {{
@@ -2407,8 +2469,9 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
         </g>`;
     }}
 
+    const minSvgW = Math.min(totalW, Math.max(520, Math.round(totalW * 0.78)));
     return `<div class="cg-svg-wrap">
-      <svg id="cgSvg" width="100%" viewBox="0 0 ${{totalW}} ${{totalH}}" preserveAspectRatio="xMidYMid meet" style="display:block;min-width:700px;height:auto;">
+      <svg id="cgSvg" width="${{totalW}}" height="${{totalH}}" viewBox="0 0 ${{totalW}} ${{totalH}}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:${{totalW}}px;min-width:${{minSvgW}}px;height:auto;margin:0 auto;">
         <defs>
           <marker id="cg-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
@@ -2420,6 +2483,7 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
         ${{lanesSvg}}
         ${{edgesSvg}}
         ${{nodesSvg}}
+        ${{edgeLabelsSvg}}
       </svg>
     </div>`;
   }}
@@ -3586,7 +3650,7 @@ def render_review_html(session: dict, *, api_enabled: bool = True, pr_markdown: 
     if (!svg) return;
     const nid = node.dataset.cgNode;
     const related = new Set([nid]);
-    svg.querySelectorAll(".cg-edge").forEach(edge => {{
+    svg.querySelectorAll(".cg-edge, .cg-edge-lbl").forEach(edge => {{
       const fr = edge.dataset.from;
       const to = edge.dataset.to;
       if (fr === nid || to === nid) {{

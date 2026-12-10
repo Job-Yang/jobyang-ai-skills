@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -908,6 +910,225 @@ class CodeReviewTests(unittest.TestCase):
             mode_s, repos_s = rg.discover_repos(single)
             self.assertEqual("single-repo", mode_s)
             self.assertEqual([single.resolve()], repos_s)
+
+    def test_call_graph_svg_scaling_and_edge_label_layout(self):
+        session = {
+            "schema": "code-review-session/v1",
+            "session_id": "20261210-test-cg",
+            "workspace_name": "DemoPush",
+            "brief": {"title": "调用图缩放与标签布局回归"},
+            "scan": {
+                "repos": [{"name": "DemoPush"}],
+                "files": [],
+                "groups": [],
+                "blast_radius": {},
+            },
+            "call_graph": {
+                "nodes": [
+                    {
+                        "id": "NotificationService",
+                        "label": "NotificationService",
+                        "layer": "entry",
+                        "kind": "class",
+                        "exposure": "isolated_new",
+                        "repo": "DemoPush",
+                        "subtitle": "下载校验与三态合流交付",
+                        "spot_count": 4,
+                        "added": 478,
+                        "deleted": 0,
+                    },
+                    {
+                        "id": "APNs",
+                        "label": "APNs (mutable-content: 1)",
+                        "layer": "external",
+                        "kind": "external",
+                        "exposure": "external",
+                        "subtitle": "系统 30s 唤醒扩展",
+                    },
+                ],
+                "edges": [
+                    {"from": "APNs", "to": "NotificationService", "label": "唤醒扩展(30s预算)", "kind": "call"}
+                ],
+            },
+        }
+        html_txt = rh.render_review_html(session, api_enabled=False, pr_markdown="")
+
+        for marker in (
+            "max-width:${totalW}px",
+            "min-width:${minSvgW}px",
+            "estimateTextPx",
+            "clipTextByPx",
+            "cg-edge-lbl.cg-hi",
+            ".cg-edge, .cg-edge-lbl",
+        ):
+            self.assertIn(marker, html_txt)
+        self.assertNotIn("min-width:700px", html_txt)
+
+        scripts = re.findall(r"<script(?:\s+[^>]*)?>(.*?)</script>", html_txt, re.S)
+        self.assertGreaterEqual(len(scripts), 2)
+        main_js = scripts[-1]
+
+        node_bin = shutil.which("node")
+        self.assertIsNotNone(node_bin, "需要 node 以校验生成 JS 语法和 SVG 几何布局")
+
+        with tempfile.TemporaryDirectory(prefix="cr-js-") as td:
+            js_path = Path(td) / "workbench.js"
+            js_path.write_text(main_js, encoding="utf-8")
+            chk = subprocess.run([node_bin, "--check", str(js_path)], capture_output=True, text=True)
+            self.assertEqual(0, chk.returncode, f"JS syntax error: {chk.stderr}")
+
+            harness = Path(td) / "check_cg.js"
+            harness.write_text(
+                r"""
+const fs = require("fs");
+const assert = require("assert");
+const code = fs.readFileSync(process.argv[2], "utf8");
+
+function extractFn(src, name) {
+  const idx = src.indexOf("function " + name + "(");
+  assert.notStrictEqual(idx, -1, "missing function " + name);
+  const braceStart = src.indexOf("{", idx);
+  let depth = 0;
+  let i = braceStart;
+  let quote = "";
+  while (i < src.length) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === "\\") { i += 2; continue; }
+      if (ch === quote) quote = "";
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; i++; continue; }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return src.slice(idx, i + 1);
+    }
+    i++;
+  }
+  throw new Error("unterminated function " + name);
+}
+
+const fnNames = ["esc", "nodeTone", "clipDisplayUnits", "estimateTextPx", "clipTextByPx", "wrapClassName", "renderLayeredSvg"];
+const bundle = fnNames.map(n => extractFn(code, n)).join("\n\n") + "\nreturn { renderLayeredSvg };";
+const { renderLayeredSvg } = new Function(bundle)();
+
+function parseSvgMetrics(svgHtml) {
+  const vb = svgHtml.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
+  assert(vb, "missing viewBox");
+  const totalW = Number(vb[1]);
+  const totalH = Number(vb[2]);
+  const maxW = svgHtml.match(/max-width:(\d+(?:\.\d+)?)px/);
+  const minW = svgHtml.match(/min-width:(\d+(?:\.\d+)?)px/);
+  assert(maxW && minW, "missing max-width/min-width style");
+  assert.strictEqual(Number(maxW[1]), totalW, "max-width must equal viewBox width");
+  assert(Number(minW[1]) <= totalW, "min-width must not exceed totalW");
+
+  const lastNodeIdx = svgHtml.lastIndexOf('class="cg-node');
+  assert.notStrictEqual(lastNodeIdx, -1, "missing cg-node");
+  const lblRe = /<g class="cg-edge-lbl[^"]*"[^>]*data-from="([^"]*)"[^>]*data-to="([^"]*)"[^>]*><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*\/><text[^>]*x="([^"]+)"[^>]*>([^<]*)<\/text><\/g>/g;
+  const labels = [];
+  let m;
+  while ((m = lblRe.exec(svgHtml)) !== null) {
+    assert(m.index > lastNodeIdx, `edge label ${m[8]} rendered before last node`);
+    labels.push({
+      from: m[1],
+      to: m[2],
+      x: Number(m[3]),
+      y: Number(m[4]),
+      w: Number(m[5]),
+      h: Number(m[6]),
+      cx: Number(m[7]),
+      text: m[8],
+    });
+  }
+  for (let i = 0; i < labels.length; i++) {
+    for (let j = i + 1; j < labels.length; j++) {
+      const a = labels[i], b = labels[j];
+      const overlapX = a.x < b.x + b.w && b.x < a.x + a.w;
+      const overlapY = a.y < b.y + b.h && b.y < a.y + a.h;
+      assert(!(overlapX && overlapY), `overlapping labels: ${a.text} and ${b.text}`);
+    }
+  }
+  return { totalW, totalH, labels };
+}
+
+// 1) 1 列场景
+const s1 = parseSvgMetrics(renderLayeredSvg(
+  [
+    { id: "A", label: "EntryA", layer: "entry", kind: "class", exposure: "isolated_new" },
+    { id: "B", label: "EntryB", layer: "entry", kind: "class", exposure: "isolated_new" },
+  ],
+  [{ from: "A", to: "B", label: "直接调用", kind: "call" }],
+  "A"
+));
+assert.strictEqual(s1.labels.length, 1);
+
+// 2) 2 列场景（复现 PushExtensionSample：1 entry + 5 external + 5 边）
+const twoColNodes = [
+  { id: "NotificationService", label: "NotificationService", layer: "entry", kind: "class", exposure: "isolated_new", spot_count: 4 },
+  { id: "APNs", label: "APNs (mutable-content: 1)", layer: "external", kind: "external", exposure: "external" },
+  { id: "NSURLSession", label: "NSURLSession (ephemeral)", layer: "external", kind: "external", exposure: "external" },
+  { id: "ImageIO", label: "ImageIO / CGImageSource", layer: "external", kind: "external", exposure: "external" },
+  { id: "Intents", label: "Intents (INSendMessageIntent)", layer: "external", kind: "external", exposure: "external" },
+  { id: "UserNotifications", label: "UserNotifications", layer: "external", kind: "external", exposure: "external" },
+];
+const twoColEdges = [
+  { from: "APNs", to: "NotificationService", label: "唤醒扩展(30s预算)", kind: "call" },
+  { from: "NotificationService", to: "NSURLSession", label: "并发拉取大图/头像", kind: "call" },
+  { from: "NSURLSession", to: "ImageIO", label: "尺寸校验与缩略转码", kind: "call" },
+  { from: "NotificationService", to: "Intents", label: "后注入头像并交付", kind: "call" },
+  { from: "NotificationService", to: "UserNotifications", label: "先写大图attachments", kind: "call" },
+];
+const s2 = parseSvgMetrics(renderLayeredSvg(twoColNodes, twoColEdges, "NotificationService"));
+assert.strictEqual(s2.totalW, 748);
+assert.strictEqual(s2.totalH, 606);
+assert.strictEqual(s2.labels.length, 5);
+const crossLabels = ["唤醒扩展(30s预算)", "并发拉取大图/头像", "后注入头像并交付", "先写大图attachments"];
+for (const expectedText of crossLabels) {
+  const lbl = s2.labels.find(l => l.text === expectedText);
+  assert(lbl, "missing unclipped cross label: " + expectedText);
+  assert(lbl.x > 300 && lbl.x + lbl.w < 440, `label ${expectedText} escaped channel (300, 440): [${lbl.x}, ${lbl.x + lbl.w}]`);
+}
+
+// 3) 3 列与跨多列场景
+const threeColNodes = [
+  { id: "E", label: "Entry", layer: "entry", kind: "class", exposure: "isolated_new" },
+  { id: "S", label: "Service", layer: "service", kind: "class", exposure: "isolated_new" },
+  { id: "X", label: "SystemX", layer: "external", kind: "external", exposure: "external" },
+];
+const threeColEdges = [
+  { from: "E", to: "S", label: "调度", kind: "call" },
+  { from: "E", to: "X", label: "直连系统调用", kind: "call" },
+];
+const s3 = parseSvgMetrics(renderLayeredSvg(threeColNodes, threeColEdges, "E"));
+const skipLbl = s3.labels.find(l => l.from === "E" && l.to === "X");
+assert(skipLbl, "missing skip-column label");
+// 第 2 与第 3 列间通道区间应落在 (704, 824)
+assert(skipLbl.cx > 704 && skipLbl.cx < 824, `skip label cx ${skipLbl.cx} not in target gap (704, 824)`);
+
+// 4) 4 列场景
+const fourColNodes = [
+  { id: "E", label: "Entry", layer: "entry", kind: "class", exposure: "isolated_new" },
+  { id: "S", label: "Service", layer: "service", kind: "class", exposure: "isolated_new" },
+  { id: "A", label: "Adapter", layer: "adapter", kind: "class", exposure: "touches_existing" },
+  { id: "X", label: "SystemAPI", layer: "external", kind: "external", exposure: "external" },
+];
+const fourColEdges = [
+  { from: "E", to: "S", label: "入队", kind: "call" },
+  { from: "S", to: "A", label: "落盘", kind: "call" },
+  { from: "A", to: "X", label: "系统写入", kind: "call" },
+];
+const s4 = parseSvgMetrics(renderLayeredSvg(fourColNodes, fourColEdges, "S"));
+assert.strictEqual(s4.labels.length, 3);
+console.log("OK");
+""".lstrip(),
+                encoding="utf-8",
+            )
+            run = subprocess.run([node_bin, str(harness), str(js_path)], capture_output=True, text=True)
+            self.assertEqual(0, run.returncode, f"SVG layout check failed: {run.stdout}\n{run.stderr}")
+            self.assertIn("OK", run.stdout)
 
 
 if __name__ == "__main__":
