@@ -1,6 +1,6 @@
 ---
 name: haohao-eval
-description: "给好好说话（haohao-shuohua）做每日改写盲评、攒病类、过门禁发布与变差回滚，及一次性比稿/回归测试；也接作者召回指令。触发：「跑召回」「评测好好说话」「D12 有」。不适用：直接写或润色中文（走 haohao-shuohua）。"
+description: "给好好说话（haohao-shuohua）做每日改写盲评、攒病类、达标发布与变差回滚，及一次性比稿/回归测试；也接作者召回指令。触发：「跑召回」「评测好好说话」「D12 有」。不适用：直接写或润色中文（走 haohao-shuohua）。"
 ---
 
 # 好好说话 · 评测与每日召回
@@ -16,7 +16,7 @@ description: "给好好说话（haohao-shuohua）做每日改写盲评、攒病�
 1. **保真第一。** 判改坏只看原文和上下文：改写里每条信息都要找得到出处，原文每条信息都要找得到下落。改写得再顺，失真就是改坏了。口语不等于自然。
 2. **裁判只核对，不打总分。** 每条问题都要引用原句，交给 `loop.py` 逐字核对，对不上的作废。拿不准就判「不确定」并给出争议片段，不硬判。
 3. **评测时不改被测版本。** 改进只写进候选细则；候选冻结以后才改写、才判。判完不许回头改候选、放宽门槛、重试到过为止。
-4. **发不发布只看 `loop.py` 算出来的门禁。** 拿不准就不发，不许每天必须发布，不许手动改判或跳步骤。
+4. **发不发布只看 `loop.py` 算出来的发布门槛。** 拿不准就不发，不许每天必须发布，不许手动改判或跳步骤。
 5. **底线条款只有作者能改。** 自动流程只动 `daily-learning.md`，不碰 `haohao-shuohua` 的技能文件，也不读不写作者的 `style.md`。召回文档是作者的文档，只在最后「每日迭代日志」这一节末尾追加，前面的内容一个字不改。
 6. **没跑的步骤写「没跑」。** 不许编结果，不许凭记忆汇总。命令报错就停下，把原始报错写进日报。
 7. **材料和凭证守规矩。** 真实材料只用作者明确给的来源，不自动扫描私人文档；个人信息、财务、公司敏感内容不用。凭证靠环境变量或平台密钥注入，不打印，不写进任何文件。
@@ -34,13 +34,13 @@ description: "给好好说话（haohao-shuohua）做每日改写盲评、攒病�
 3. 出题：合成改写题（先有事实清单再有稿）、起草题、针对目标病灶的探针，外加作者给的真实材料。
 4. 现用版改写全部题目；有目标病灶时写候选细则，冻结后用候选版改写验证题。
 5. 机械检查、打乱匿名、逐份裁判、逐字核对引用。
-6. `loop.py decide`：召回入池、算指标、建待判断的题、过门禁、预发布或发布，发布后变差自动回滚。
+6. `loop.py decide`：召回入池、算指标、建待判断的题、过发布门槛、预发布或发布，发布后变差自动回滚。
 7. `loop.py report`：生成日报。
 8. 收尾：`loop.py doc record` 生成今天的记录，追加到召回文档末尾；`loop.py state dump` 生成新的状态，整篇覆盖写回状态文档，读回来 `state check` 核对。
 
 头 14 天是影子运行：流程全跑，只记录「本来会发布什么」，不真发布。影子期结束时，如果裁判体检稳定、抽查漏判不超过一成，自动切到自动发布，日报里会说一声。
 
-相关细则：出题看 `references/item-sources.md`，判法看 `references/judge-protocol.md`，写候选看 `references/fix-proposal.md`，门禁和发布看 `references/gates-and-release.md`，问作者看 `references/disputes.md`，问题编码看 `references/badcase-taxonomy.md`。
+相关细则：出题看 `references/item-sources.md`，判法看 `references/judge-protocol.md`，写候选看 `references/fix-proposal.md`，门槛和发布看 `references/gates-and-release.md`，问作者看 `references/disputes.md`，问题编码看 `references/badcase-taxonomy.md`。
 
 ---
 
@@ -68,7 +68,7 @@ description: "给好好说话（haohao-shuohua）做每日改写盲评、攒病�
 | 「召回现在怎么样」 | `python3 scripts/loop.py status`；数据没接上的时候，读状态文档开头「现在的情况」那一段来回答 |
 | 「合并一下细则」 | `python3 scripts/loop.py export`，把生成的合并提案给作者 |
 
-作者的回答原样存进判例库，以后裁判遇到相似的情况会读到；作者说明每份相关的盲评都带着，写候选时也会列出来。作者说的话只改评判标准，不直接改 `haohao-shuohua`：技能要变，还是得召回攒够、候选过门禁。作者改底线、门槛或数据来源的要求，照做之前先复述一遍确认。
+作者的回答原样存进判例库，以后裁判遇到相似的情况会读到；作者说明每份相关的盲评都带着，写候选时也会列出来。作者说的话只改评判标准，不直接改 `haohao-shuohua`：技能要变，还是得召回攒够、候选过发布门槛。作者改底线、门槛或数据来源的要求，照做之前先复述一遍确认。
 
 ---
 
@@ -115,7 +115,7 @@ exports/             要写进远程文档的导出内容：state-doc.xml、reco
 ```
 scripts/loop.py          薄入口：从 hh_eval 包再导出全部旧名字并接 main（30 行，行为与单文件版逐字节一致）
 scripts/hh_eval/        实现包：const(常量/Stop)、fs(路径/IO/配置/状态/Lock/data-root)、judge(裁判核对)、
-                         seed(出题种子/抽样)、fp(底线指纹)、rules(细则)、gates(门禁/指标/发布回滚/体检题去重)、
+                         seed(出题种子/抽样)、fp(底线指纹)、rules(细则)、gates(门槛/指标/发布回滚/体检题去重)、
                          manualdiff(手改稿对照：作者删的我们跟删、作者留的我们越动)、
                          statedoc(状态文档)、docdoc(召回文档)、pipeline(各日命令)、preflight(进场自诊断)、cli
 scripts/test_loop.py     原有端到端测试（22 个，python3 scripts/test_loop.py）

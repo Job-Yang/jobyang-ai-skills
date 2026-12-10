@@ -27,7 +27,7 @@ human_review: pending
 
 `opc_node` 是能力；`artifact_kind` 是产物类型（`engineering-docs` 输出 `technical`，文件名为 `technical-spec-<topic>.md`，正文须覆盖五类核心信息：**方案**、**取舍**、**风险**、**验证**、**回退**）。兼容已有 v1 中没有 artifact_kind 的文件。`topic` 使用小写 slug；`created` 为带时区的真实生成时间。
 
-直接输入的 upstream 为 null。多个上游写 `inputs: '["prd-example-product.md", "assess-example-product.md"]'`，使用工件相对路径，不使用远端绝对路径。并行实例使用不同 topic（如 example-product-ios、example-product-web），或由编排为实例分配不同数据根；不允许把两份同名产物挤进一个路径。可附 `node_run_id` 记录实例，但本版本不实现调度引擎。
+直接输入的 upstream 为 null。多个上游写 `inputs: '["prd-example-product.md", "assess-example-product.md"]'`，使用产物相对路径，不使用远端绝对路径。并行实例使用不同 topic（如 example-product-ios、example-product-web），或由编排为实例分配不同数据根；不允许把两份同名产物挤进一个路径。可附 `node_run_id` 记录实例，但本版本不实现调度引擎。
 
 原有 v1 缺必填字段时应显式补全，不猜时间、来源或审批。正文最低结构由工具检查，正文中证据的真实性、设计质量和需求价值仍需领域验证。
 

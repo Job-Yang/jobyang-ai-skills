@@ -95,11 +95,12 @@ class TechnicalWritingRoutingTests(unittest.TestCase):
         self.assertLessEqual(len(desc), 260)
         for term in ("调研", "GitHub", "源码", "论文", "先读取本技能"):
             self.assertIn(term, desc[:50])
-        self.assertIn("调研一下，写个飞书文档", desc)
+        self.assertIn("调研一下，写篇调研文档", desc)
+        self.assertIn("飞书／语雀等", desc)
         self.assertIn("无需点名", desc)
         self.assertIn("讲透", desc)
         self.assertIn("haohao-shuohua", desc)
-        self.assertIn("lark-doc", desc)
+        self.assertIn("平台技能", desc)
 
     def test_research_is_not_excluded_by_quick_answer_guard(self):
         self.assertNotIn("三句话以内能讲清、且用户没说", self.feynman)
@@ -132,6 +133,11 @@ class TechnicalWritingRoutingTests(unittest.TestCase):
         self.assertIn("复用", self.engdocs)
 
         self.assertIn("避免循环调用", self.feynman)
+        self.assertIn("技术方案", self.feynman)
+        self.assertIn("选型", self.feynman)
+        self.assertIn("engineering-docs", self.feynman)
+        self.assertIn("不转交", self.engdocs)
+        self.assertIn("content-infographic", self.engdocs)
 
     def test_prompt_cases_are_scope_examples_not_runtime_measurements(self):
         # Positive/negative examples specify boundaries. This test checks that the
@@ -139,7 +145,7 @@ class TechnicalWritingRoutingTests(unittest.TestCase):
         scope = self.feynman.split("## 0.", 1)[1].split("## 1.", 1)[0]
         examples = (
             ("GitHub 仓库", "本技能"),
-            ("调研一下，写个飞书文档", "本技能 + 平台技能"),
+            ("调研一下，写篇在线文档（飞书／语雀等）", "本技能 + 平台技能"),
             ("一句话告诉我", "直接回答"),
             ("文件搬运", "对应技能"),
             ("讲给别人听的分享文 / talk / slides", "writing-craft"),

@@ -226,6 +226,101 @@ def verify_x_positive_exemptions(failures: list[str]) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def verify_x005_lexical_priming(failures: list[str]) -> None:
+    tmp = Path(tempfile.mkdtemp(prefix="doctor-x005-"))
+    try:
+        # 1) 含语言规范源的库：验证正例零误报（含正常中文复合词/禁用说明/反例格式）+ 反例全命中
+        root = tmp / "with_lexicon"
+        root.mkdir()
+        dict_md = (
+            "# 症状词典\n\n"
+            "**第一档 · 明确换掉：**\n\n"
+            "| 怪词（原词） | 改法 | 例外边界 |\n"
+            "|---|---|---|\n"
+            "| 夹具（fixture） | 测试样例 | pytest 留 `fixture` |\n"
+            "| 门禁 / 硬闸（gate） | 检查卡点 | 物理刷卡门禁除外 |\n"
+            "| 接缝（seam） | 隔离口 | 物理缝纫除外 |\n"
+            "| 替身（test double） | 模拟对象 | 影视替身除外 |\n"
+            "| 钩子（hook） | `hook` | 悬念钩子除外 |\n"
+            "| 载荷（payload） | 请求体 | 有效载荷除外 |\n"
+            "| 制品 / 工件（artifact） | 产物 | 实体零件除外 |\n"
+            "| 挽具 / 线束（harness） | 运行框架 | 汽车线束除外 |\n"
+            "| 接地（grounding） | 核对事实 | 接地气除外 |\n"
+            "| 遥测（telemetry） | 埋点上报 | 航天遥测除外 |\n"
+            "| 抓手 | 切入点 | 自定义新增无歧义禁用词 |\n\n"
+            "**第二档 · 看语境优先换：**\n"
+        )
+        w(root, "haohao-shuohua", "SKILL.md", skill_md(
+            "haohao-shuohua",
+            "中文去 AI 味清洗技能，当用户说「润色」「说人话」时使用；不适用写代码。",
+            "不适用：写代码。\n正文中提及硬闸和门禁作为规范示例。\n"))
+        w(root, "haohao-shuohua", "references/symptom-dictionary.md", dict_md)
+
+        clean_body = (
+            "不适用：纯闲聊。\n"
+            "```text\n自检门禁: hard=on\n```\n"
+            "行内代码 `fixture` 与 `` `门禁` `` 原样保留，查看 [手册](https://a.com/x(1)测试夹具/y) 即可。\n"
+            "避免用“门禁、硬闸”等过程词；禁止使用“门禁”，以及“硬闸”；不要写“硬闸”；校验是否泄漏“质量门禁”。\n"
+            "把“发布门禁”换成“检查卡点”；不要把“质量门禁”写进正文，少用“硬闸”。\n"
+            "1. ❌ 不要说测试夹具。\n"
+            "> 反例：使用发布门禁。\n"
+            "| ❌ 发布门禁 | 检查卡点 |\n"
+            "正常中文：不要把链接地址写死，直接地给出结论，间接地避免复制品和按需定制品牌色；"
+            "文件夹具体内容由专门禁止越权的安全部门禁止外泄，不可代替身份，不以红线束缚加工件或制造拼接缝，"
+            "支持全链路遥测、防雷接地、工装夹具、小区刷卡门禁、门禁系统、悬念钩子、视觉钩子、接地气、航天有效载荷与塑料制品。\n"
+        )
+        w(root, "clean-skill", "SKILL.md", skill_md("clean-skill", GOOD_DESC, clean_body))
+        w(root, "bad-desc", "SKILL.md", skill_md(
+            "bad-desc",
+            "模块拆分 --- 并规划接口与测试接缝。用户说「拆步骤」时使用；不适用微改。",
+            "不适用：微改。\n"))
+        w(root, "bad-body", "SKILL.md", skill_md(
+            "bad-body", GOOD_DESC,
+            "不适用：无。\n查看 [指南](references/guide.md)。\n"
+            "```gate``` 同行多反引号不应吞掉下面那行。\n"
+            "说明 `<!--` 注释符不应触发多行注释黑洞。\n"
+            "这里走可选硬闸检查。\n"))
+        w(root, "bad-body", "references/guide.md", "构建测试夹具跑回归，再补增长抓手。\n")
+        w(root, "bad-evade", "SKILL.md", skill_md(
+            "bad-evade", GOOD_DESC,
+            "不适用：无。\n"
+            "避免用“旧词”，改走门禁检查。\n"
+            "把“检查卡点”换成“发布门禁”。\n"
+            "避免用“空话”——这里要求输出“质量门禁”和“请求载荷”。\n"
+            "流程被质量门禁卡住了，查看 [第1步]`code`(测试夹具) 并连上连接`localhost`地址。\n"))
+        w(root, "bad-glue", "SKILL.md", skill_md(
+            "bad-glue", GOOD_DESC,
+            "不适用：无。\n连接`localhost`地址即可，不要用“旧”部门“新”禁用。\n"))
+
+        _, findings = doctor.check_library(root)
+        x5 = [f for f in findings if f["rule"] == "X005"]
+        x5_by = {f["skill"]: f["evidence"] for f in x5}
+        for ok_skill in ("haohao-shuohua", "clean-skill", "bad-glue"):
+            if ok_skill in x5_by:
+                failures.append(f"[误报] X005 在 {ok_skill} 误报：{x5_by[ok_skill]}")
+        if "bad-desc" not in x5_by or "description" not in x5_by["bad-desc"]:
+            failures.append(f"[漏报] bad-desc 未在 description 命中 X005：{x5_by.get('bad-desc')}")
+        if "bad-body" not in x5_by or "SKILL.md:9" not in x5_by["bad-body"] or "references/guide.md:1" not in x5_by["bad-body"]:
+            failures.append(f"[漏报/行号] bad-body 证据异常：{x5_by.get('bad-body')}")
+        if "bad-body" in x5_by and "抓手" not in x5_by["bad-body"]:
+            failures.append(f"[动态词表] 新增第一档词「抓手」未自动生效：{x5_by.get('bad-body')}")
+        ev = x5_by.get("bad-evade", "")
+        for need in ("门禁", "载荷", "夹具"):
+            if need not in ev:
+                failures.append(f"[漏报] bad-evade 应命中「{need}」：{ev}")
+
+        # 2) 不含语言规范源的独立库：必须静默跳过、零误报
+        root_no_lex = tmp / "no_lexicon"
+        root_no_lex.mkdir()
+        w(root_no_lex, "other-skill", "SKILL.md", skill_md(
+            "other-skill", GOOD_DESC, "不适用：无。\n使用测试夹具验证。\n"))
+        _, findings2 = doctor.check_library(root_no_lex)
+        if any(f["rule"] == "X005" for f in findings2):
+            failures.append(f"[可迁移性] 缺失词典源时不应触发 X005：{findings2}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="doctor-fixture-"))
     try:
@@ -293,6 +388,7 @@ def main():
 
         verify_b002_and_metrics(failures)
         verify_x_positive_exemptions(failures)
+        verify_x005_lexical_priming(failures)
 
         if failures:
             print("自测失败：")

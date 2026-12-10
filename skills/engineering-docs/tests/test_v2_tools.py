@@ -363,11 +363,55 @@ class DocCheckTests(unittest.TestCase):
         self.assertIn("新插件要过四步", r["skim"])
         self.assertNotIn("静态检查", r["skim"])
 
-    def test_missing_first_screen_is_an_error(self):
-        md = "# 标题\n\n## 方案\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n"
+    def test_missing_first_screen_is_only_rfc_error(self):
+        md = "# 标题\n\n## 背景与目标\n\n说明业务背景。\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n"
+        self.assertTrue(doc_check.check(md)["ok"])
+        self.assertTrue(doc_check.check(md, mode="design")["ok"])
+        r_rfc = doc_check.check(md, mode="rfc")
+        self.assertFalse(r_rfc["ok"])
+        self.assertTrue(any("首屏" in e for e in r_rfc["errors"]))
+
+    def test_chinese_design_doc_background_first_passes_strict(self):
+        md = """# 缓存改造方案
+
+## 背景与目标
+
+当前接口读多写少，缓存命中率不足 **65%**，本期引入本地二级缓存将 P99 延迟降到 50ms 以内。
+
+| 指标 | 现状 | 目标 |
+| --- | --- | --- |
+| 命中率 | 65% | 90% |
+
+## 总体设计
+
+在网关与远端缓存之间增加进程内只读缓存，不改变核心存储接口。
+
+- **读取顺序**：先查进程内缓存，未命中再回源远端缓存。
+- **失效策略**：通过短 TTL 控制一致性窗口。
+
+## 详细设计
+
+客户端 SDK 只改造读取适配层，写路径保持透传不变。
+
+1. 在读取入口校验开关配置。
+2. 未命中时异步回填本地缓存。
+
+## 验证与回退
+
+压测对比延迟与内存占用，灰度异常时关闭动态开关即可秒级直连远端缓存。
+
+- **发布开关**：默认关闭，按 1% 至 100% 分批放量。
+
+## 排期与待办
+
+12 月 10 日前完成联调验证，待拍板事项集中列于下方。
+
+1. **容量上限**：核实单实例内存配额（负责团队：基础设施组）。
+"""
         r = doc_check.check(md)
-        self.assertFalse(r["ok"])
-        self.assertTrue(any("首屏" in e for e in r["errors"]))
+        self.assertTrue(r["ok"], r["errors"])
+        self.assertEqual(r["warnings"], [])
+        self.assertEqual(r["metrics"]["first_screen_chars"], 0)
 
     def test_ai_phrases_generic_headings_and_leads_are_flagged(self):
         md = ("# 标题\n\n结论先行。\n\n## 方案\n\n- 列表开头\n\n## 背景\n\n"
@@ -399,7 +443,41 @@ class DocCheckTests(unittest.TestCase):
 
     def test_template_passes_structure_check(self):
         md = (ROOT / "templates/engineering-doc.md").read_text(encoding="utf-8")
+        self.assertTrue(doc_check.check(md, mode="rfc")["ok"])
+
+    def test_tech_design_template_passes_structure_check(self):
+        md = (ROOT / "templates/tech-design.md").read_text(encoding="utf-8")
         self.assertTrue(doc_check.check(md)["ok"])
+
+    def test_detailed_design_doc_without_appendix_passes_strict(self):
+        detail_rows = "\n".join(f"| 模块配置项 {i} | 参数取值 {i} | 控制链路稳定性与兼容边界 |" for i in range(1, 220))
+        md = (
+            "# 推送扩展接入方案\n\n"
+            "## 背景与目标\n\n"
+            "业务需要在客户端补充富媒体通知扩展，覆盖大图与头像展示并在指定节点前完成联调。\n\n"
+            "- **本期目标**：完成扩展嵌入、多渠道重签与协议接入。\n\n"
+            "## 现状与问题定位\n\n"
+            "通过拆检当前测试、灰度与正式三类安装包，核对扩展目录与脚本拦截条件。\n\n"
+            "| 渠道 | 现状 | 约束 |\n| --- | --- | --- |\n"
+            "| 测试包 | 仅有历史扩展 | 企业签走生产网关 |\n\n"
+            "## 方案选型\n\n"
+            "基于现有成熟通知扩展内核，需要评估直接复用公共仓与主壳新建原生扩展两条路线。\n\n"
+            "| 维度 | 方案 A | 方案 B（推荐） |\n| --- | --- | --- |\n"
+            "| 改造成本 | 跨产品审批周期长 | 主壳可控，按期交付 |\n\n"
+            "> **选型结论**：综合改造成本与上线周期选择方案 B。\n\n"
+            "## 详细设计\n\n"
+            "### 总体架构\n\n"
+            "客户端通知扩展与主壳共享组数据通道对齐如下。\n\n"
+            "| 配置项 | 目标值 | 说明 |\n| --- | --- | --- |\n"
+            f"{detail_rows}\n\n"
+            "## 测试验证与回退\n\n"
+            "上线前完成静态拆包与后台推送验收，异常时由服务端去字段秒级降级。\n\n"
+            "1. 静态检查通知扩展产物与权限声明。\n"
+        )
+        r = doc_check.check(md)
+        self.assertGreater(r["metrics"]["chars"], 6500)
+        self.assertTrue(r["ok"], r["errors"])
+        self.assertEqual(r["warnings"], [])
 
     WALL = ("# 配置灰度\n\n> **方案主张：** 分批灰度。\n\n## 灰度发布\n\n"
             + "\n\n".join("第一批是内部集群，观察期内错误率不能高于变更前；第二批扩到 1% 实例，除了错误率还要求 P99 延迟不升高；"
@@ -437,6 +515,133 @@ class DocCheckTests(unittest.TestCase):
         self.assertIn("没有状态图", "\n".join(doc_check.check(md)["warnings"]))
         ok = md.replace("![任务图模型：目标组、任务节点、边](a.svg)", "![任务状态图：要过验收才算完成](b.svg)")
         self.assertNotIn("没有状态图", "\n".join(doc_check.check(ok)["warnings"]))
+
+    def test_five_col_table_and_dense_identifiers_do_not_trigger_false_warnings(self):
+        spans_a = "、".join(f"`sym_{i}`" for i in range(9))
+        spans_b = "、".join(f"`sym_{i}`" for i in range(9, 18))
+        md = (
+            LAYERED_DOC
+            + f"\n## 符号对照\n\n### 接口字段\n\n配置组一包含 {spans_a}。\n\n配置组二包含 {spans_b}。\n\n"
+            + "| 渠道 | 主包 | 扩展名 | 团队 | 备注 |\n"
+            + "| --- | --- | --- | --- | --- |\n"
+            + "| 测试 | a | ext | T1 | 验证 |\n"
+        )
+        r = doc_check.check(md)
+        self.assertTrue(r["ok"], r["errors"])
+        self.assertEqual(r["warnings"], [])
+
+    def test_frontmatter_normal_tech_headings_and_duplicate_rfc_decisions(self):
+        md_clean = (
+            "---\ntitle: v1 到 v2 迁移方案\n---\n\n"
+            "# 迁移设计\n\n"
+            "## 从旧架构到新架构\n\n"
+            "### 核心模块的依赖关系\n\n"
+            "针对 `UNNotificationServiceExtension` 与 `serviceExtensionTimeWillExpire` 的超时取消逻辑，"
+            "由 **方案 B** 与 **5 个工作日** 节奏共同决定最终交付窗口。\n\n"
+            "- **正式包扩展描述文件申请责任方**：由发布运维团队在第 1 周签发。\n\n"
+            "## 渠道矩阵\n\n"
+            "| 渠道 | 主包 | 扩展 | 容器 | 签名要求 |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| Beta | a | b | c | 保留白名单 |\n\n"
+            "## 验证回退\n\n"
+            "| 阶段 | 动作 |\n| --- | --- |\n| 压测 | 演练 |\n"
+        )
+        r = doc_check.check(md_clean)
+        self.assertTrue(r["ok"], r["errors"])
+        self.assertEqual(r["warnings"], [])
+        self.assertEqual(r["metrics"]["first_screen_chars"], 0)
+
+        dup_rfc = (
+            "# 迁移 RFC\n\n> **方案主张：** 切分库。\n\n**待拍板：**\n\n"
+            "1. 是否批准选用方案 A？\n\n"
+            "## 背景与现状\n\n单表 18 亿行。\n\n"
+            "## 方案与回退\n\n按账户分片。\n\n"
+            "## 排期与待办\n\n### 待拍板\n\n1. 是否批准选用方案 A？\n"
+        )
+        r_dup = doc_check.check(dup_rfc, mode="rfc")
+        self.assertTrue(r_dup["ok"])
+        self.assertTrue(any("重复" in w for w in r_dup["warnings"]), r_dup["warnings"])
+
+    def test_sentence_and_question_headings_are_errors(self):
+        q_doc = LAYERED_DOC.replace("## Profile 分层", "## 为什么存在两条路线")
+        r_q = doc_check.check(q_doc)
+        self.assertFalse(r_q["ok"])
+        self.assertTrue(any("短关键词" in e for e in r_q["errors"]))
+        err_doc = LAYERED_DOC.replace("## Profile 分层", "## 聚合校验是什么，为什么会被下掉")
+        r_err = doc_check.check(err_doc)
+        self.assertFalse(r_err["ok"])
+        self.assertTrue(any("短关键词" in e for e in r_err["errors"]))
+
+    def test_noise_reduction_flags_machine_coords_backticks_bullets_parens_and_bureaucracy(self):
+        filler = "这里补充说明系统链路在灰度发布与路由切换期间的稳定运行与异常回退机制，所有数据都在核心节点完成同步并记录关键日志。" * 10
+        noisy = (
+            "# 网关重构方案\n\n"
+            "## 现状与问题\n\n"
+            "主仓分支 `feat/v2`（SHA `7f3c9a12b84e01c2d3e4f5a6b7c8d9e0f1a2b3c4`）生成描述文件 `00000000-0000-4000-8000-000000000001`，"
+            "测试构建单 `980010001`、`980010002`、`980010003`、`980010004` 在 `2026-01-15` `10:20` 与 `11:05` 失败，"
+            "旧包版本 `1.0.0.202601010001`、迭代 `sprint_dev_980010001`，"
+            "体积 `245,760 B` 与 `12,288 B`，图源 `diagrams/arch-v2.input.json`。"
+            "主路由（分支一（旧配置（老版本）））在日志中报错。"
+            "灰度节点（分支二（子条件（日志一）））在配置中冲突。"
+            "兜底模块（分支三（子项（日志二）））在发布时阻断。\n\n"
+            "- **第一条超长列表**：" + "这是一条非常冗长的列表说明，里面塞满了本应拆进段落或表格里的长串前置条件、校验细节、环境状态和回退动作，读起来必须一口气拉到底。" * 3 + "\n"
+            "- **第二条超长列表**：" + "这是第二条拿列表充段落的长清单，包含了构建环境、权限清单、跨仓依赖边界与发布窗口要求，超过一百三十字仍然不拆。" * 3 + "\n\n"
+            "## 详细设计与约束\n\n"
+            + filler + "\n\n"
+            + " ".join(f"`sym_{i}`" for i in range(45)) + "\n\n"
+            "本次构建制品、推送载荷与发布门禁实锤问题："
+            "节点须校验参数，配置须对齐，脚本须检测，版本须一致，灰度须审批，上线须验证，记录须存档。\n\n"
+            "系统保障零崩溃、零影响、零报错、零牵连、零残留、零新增。\n"
+        )
+        r = doc_check.check(noisy)
+        joined = "\n".join(r["warnings"])
+        self.assertIn("40位SHA", joined)
+        self.assertIn("UUID", joined)
+        self.assertIn("长时间戳版本串", joined)
+        self.assertIn("机器迭代号", joined)
+        self.assertIn("8位以上裸单号", joined)
+        self.assertIn("diagrams/arch-v2.input.json", joined)
+        self.assertIn("精确字节数", joined)
+        self.assertIn("误套了反引号", joined)
+        self.assertIn("行内代码灰框过密", joined)
+        self.assertIn("列表项超过 130 字", joined)
+        self.assertIn("堆叠 ≥3 层括号补丁", joined)
+        self.assertIn("软件机翻或战报黑话", joined)
+        self.assertIn("载荷", joined)
+        self.assertIn("公文体「须」过密", joined)
+        self.assertIn("修辞排比「零 XX」过密", joined)
+
+    def test_appendix_coords_image_timestamp_urls_and_legit_zero_terms_pass_cleanly(self):
+        clean = (
+            "# 网关改造方案\n\n"
+            "## 背景与目标\n\n"
+            "为消除旧网关耦合，本期把统计插件拆离，减少约 240 KB 冗余体积。\n\n"
+            "![链路时序图](https://cdn.example.com/lark/0/2026/png/100001/1700000000000-00000000-0000-4000-8000-000000000001.png)\n\n"
+            "## 详细设计\n\n"
+            "当前系统通过零拷贝与零信任通道同步消息，日常研发必须遵守规范但无须手动改写配置（含 v1.2.3 兼容包与航天有效载荷模拟）。\n\n"
+            "- **零拷贝通路**：减少用户态内存复制。\n"
+            "- **零信任校验**：由网关统一鉴权，业务无须重复实现。\n\n"
+            "| 参数项 | 设定值 | 作用 |\n| --- | --- | --- |\n"
+            "| `timeoutMs` | 3000 | 防止阻塞主线程 |\n"
+            + "\n".join(f"| `cfg_{i}` | {i} | 零拷贝或零信任通路参数，配置必须校验但业务无须手改 |" for i in range(25))
+            + "\n\n"
+            "## 验证与回退\n\n"
+            "上线前校验产物结构，异常时由服务端下发关闭标记回退。\n\n"
+            "- **回归要求**：测试包运行稳定，无新增错误日志。\n\n"
+            "## 附录：溯源索引\n\n"
+            "| 对象 | 坐标 |\n| --- | --- |\n"
+            "| 主仓提交 | `7f3c9a12b84e01c2d3e4f5a6b7c8d9e0f1a2b3c4` |\n"
+            "| 版本与迭代 | `1.0.0.202601010001`、`sprint_dev_980010001` |\n"
+            "| 描述文件 | `00000000-0000-4000-8000-000000000001` |\n"
+            "| 构建样本 | `980010001`、`980010002`、`980010003`、`980010004` |\n"
+            "| 体积明细 | `245,760 B`、`12,288 B` |\n"
+        )
+        r = doc_check.check(clean)
+        self.assertTrue(r["ok"], r["errors"])
+        self.assertEqual(r["warnings"], [])
+        self.assertEqual(r["metrics"]["machine_id_hits"], 0)
+        self.assertEqual(r["metrics"]["xu_count"], 0)
+        self.assertEqual(r["metrics"]["zero_rhetoric_count"], 0)
 
 
 class DiagramCheckTests(unittest.TestCase):

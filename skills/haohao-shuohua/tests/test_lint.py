@@ -72,6 +72,7 @@ POSITIVE = {
     "pos_calque.md": (
         "我们先用测试夹具和挽具跑一遍，再查套接字与评分量规，最后看硬闸有没有拦下。\n"
         "推进上先砍第一刀、补第四刀和第5刀，再挥三板斧、靠组合拳连过三关。\n"
+        "本次校验构建制品、制品 1.0、发布门禁、自动跳过门禁、测试工件、推送载荷与请求载荷。\n"
     ),
     # 闭引号/闭书名号/闭括号后贴半角逗号（上轮漏报）
     "pos_closing_punct.md": (
@@ -151,6 +152,7 @@ NEGATIVE = {
         "```\n"
         "这套编排流程和脚手架已经上线，鲁棒性、柯里化与副作用边界都经过蒸馏和冒烟测试验证。\n"
         "小区门口装了新门禁，房屋契约写清楚了规则，我们按经验做了分诊，算法采用启发式搜索。\n"
+        "厂里新买的乳制品包装和文件复制品，以及航天有效载荷计算，均与软件构建无关。\n"
         "独立游戏教程第一关设计得很克制，第二关才引入潜行机制。\n"
     ),
     # 对抗保护边界：双反引号行内码、锚点/相对路径/含括号链接、YAML frontmatter、嵌套四反引号、同行多反引号
@@ -225,7 +227,8 @@ class TestQuickScan(unittest.TestCase):
     def test_positive_calque_reported_and_advisory_default(self):
         r = run(["--checks", "calque", self.p["pos_calque.md"]])
         self.assertEqual(r.returncode, 0, "calque 默认不应驱动退出码\n" + r.stdout)
-        for word in ("夹具", "硬闸", "挽具", "套接字", "评分量规", "第一刀", "第四刀", "第5刀", "过三关", "三板斧", "组合拳"):
+        for word in ("夹具", "硬闸", "挽具", "套接字", "评分量规", "第一刀", "第四刀", "第5刀", "过三关", "三板斧", "组合拳",
+                     "构建制品", "制品", "发布门禁", "跳过门禁", "测试工件", "推送载荷", "请求载荷"):
             self.assertIn(word, r.stdout, "漏报 calque 词：%s\n%s" % (word, r.stdout))
         r2 = run(["--fail-on", "calque", self.p["pos_calque.md"]])
         self.assertEqual(r2.returncode, 1, "--fail-on calque 应卡退出码\n" + r2.stdout)

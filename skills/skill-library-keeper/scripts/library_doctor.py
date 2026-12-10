@@ -75,6 +75,7 @@ R_CHAIN_COUPLE   = ("mid",  "X001", "跨技能串联过深或单向豁免", "简
 R_CROSS_CLASH    = ("mid",  "X002", "疑似跨技能规则打架",  "按「唯一主责协议」对齐相连或并行技能在小标题体例、翻案句型或机理-比喻顺序上的互斥指令", "library/dual-model")
 R_SELF_CLASH     = ("mid",  "X003", "疑似技能内部规则自相矛盾", "检查技能正文与 references/ 对同一事项是否给出冲突规范，保留唯一生效条款", "library/dual-model")
 R_OMNI_TRIGGER   = ("mid",  "X004", "全域触发撞车风险",    "收窄近全域触发措辞并补齐「不适用/与相邻技能分流/豁免」规则（常驻规范应归宿主层）", "library/dual-model")
+R_LEX_PRIMING    = ("mid",  "X005", "提示词反向喂词（与库内语言规范冲突）", "清理技能简介或正文中的生硬机翻词/黑话（改用自然中文或保留英文原词），避免在日常对话中反向强化库内禁词；真实物理语境或禁用说明例外", "library/dual-model")
 
 ALLOWED_FM_KEYS = {"name", "description", "license", "allowed-tools", "compatibility", "metadata", "disable-model-invocation"}
 DEFAULT_EXTERNAL_SKILLS = {
@@ -102,6 +103,7 @@ BORDER_PAT = re.compile(
 DESC_BORDER_PAT = re.compile(r"不适用|不要用|不做|不走|不接|不负责|区别|分别走|vs")
 
 FENCE_RE = re.compile(r"^\s*```")
+_FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 BARE_RES_RE = re.compile(r"(?<![\w/.\-])((?:references|reference|scripts|assets)/[A-Za-z0-9_./\-]*[A-Za-z0-9_\-])")
 REF_FILE_EXT_RE = re.compile(r"\.(?:md|py|sh|mjs|js|json|ya?ml|txt|toml)$", re.I)
@@ -150,6 +152,58 @@ MECHANICS_FIRST_RE = re.compile(r"机制写前面.{0,16}类比.{0,8}后面|叠�
 OMNI_TRIGGER_RE = re.compile(r"任何一次|每次.{0,8}都|默认常驻|所有.{0,8}都|一切.{0,12}都过一遍")
 OMNI_EXCLUSION_RE = re.compile(r"不适用|不负责|不接|豁免|例外")
 
+_LEX_ANTI_LINE_RE = re.compile(
+    r"^\s*(?:>+\s*)?(?:[-*+]|\d+[.)、])?\s*(?:❌|反例[:：]|错误示例[:：]|错误写法[:：]|坏样例[:：]|旧病[:：]|错[:：])"
+    r"|^\s*\|\s*❌"
+)
+_INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+_MD_LINK_TARGET_RE = re.compile(r"(\[[^\]]*\])\((?:[^()\n]*|\([^()\n]*\))*\)")
+_BARE_URL_RE = re.compile(r"https?://\S+|www\.\S+")
+_QUOTED_SPAN = r"(?:“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|\"[^\"\n]*\"|‘[^’\n]*’|'[^'\n]*')"
+_REPLACE_SRC_RE = re.compile(
+    rf"(把[^。；;\n]{{0,10}}?){_QUOTED_SPAN}(\s*(?:换成|改成|替换为|改为))"
+)
+_BAN_VERB_RE = (
+    r"(?:避免使用|避免用|禁止使用|禁止用|禁用|忌用|严禁使用|严禁用|严禁|勿用|"
+    r"不得使用|不得用|不要使用|不要用|不要写|不要说|不要把|别用|别写|别说|不用|不能用|少用|"
+    r"是否泄漏|泄漏|彻底避开|改掉)"
+)
+_BAN_QUOTE_GROUP_RE = re.compile(
+    rf"({_BAN_VERB_RE}(?:[^。；;：:，,\n—]{{0,16}}?))"
+    rf"({_QUOTED_SPAN}(?:\s*(?:[，,]?\s*(?:以及|和|及|或|与)|、)?\s*{_QUOTED_SPAN})*)"
+)
+_LEGIT_COMPOUNDS_RE = re.compile(
+    r"全链路遥测|(?:悬念|开头|视觉|开场|情绪|空心|第一句|标题)钩子|物理挂钩"
+    r"|接地气|(?:电工|物理|防雷|保护)接地"
+    r"|(?:刷卡|小区|物理|大楼|楼宇)门禁|门禁卡(?![点位])"
+    r"|(?:机床|车间|加工|工艺|工装)夹具"
+    r"|(?:影视|武打|动作|特技)替身"
+    r"|(?:有效|航天|火箭|卫星|货运|结构|风|热)载荷"
+    r"|(?:航天|卫星|火箭|飞行|工业硬件)遥测"
+    r"|(?:汽车|电缆|高压|低压|车用|航空)线束"
+    r"|(?:马|宠物|安全|牵引)挽具"
+    r"|(?:缝纫|布料|瓷砖|地板|墙面|路面|焊)接缝"
+)
+# 高歧义 2 字词改用明确软件译词搭配，避免裸扫 2 字误伤正常中文复合词（如「直接地/复制品/部门禁止」）
+_TIER1_COLLOCATIONS = {
+    "夹具": r"(?:测试|回归|单测|集成|CLI|mock|示例|正反|反例|负例|合规|坏|好|验证|校验|对比|tests/?)\s*夹具|夹具对比",
+    "接缝": r"(?:测试|单元测试|单测|模块|代码|接口|依赖|弱|强|核心|公开|内部|两类|同一|替换)\s*接缝|接缝(?:处|位置|替身|策略|指南|隔离|口|边界|所有权)",
+    "替身": r"(?:测试|内存|本地|最小|模拟|依赖|接缝)\s*替身|替身(?:策略|对象|实现)",
+    "门禁": (
+        r"(?:发布|质量|自检|审查|准入|合并|验证|完成|层|权限|写入|读取|读写|上线|正式|候选|"
+        r"静态|自动|覆盖|退场|内部|机器|隐私|硬|软|强|弱|读|写|六步|过|走|跑|完整|确定性|"
+        r"字面|实证|方向|最终|L[0-4]|URL|RFC|CI|CD|audience|direction|final|me-context|doc_check\.py|gate\.py)\s*门禁"
+        r"|门禁(?:检查|校验|卡点|状态|清单|报告|通过|失败|未过|放行|阻断|拦截|回退|规则|机制|前置|流程|判据|条件|要求)"
+    ),
+    "载荷": r"(?:请求|消息|事件|报文|接口|数据|关键|协议|回调|webhook|JSON|HTTP|RPC|API)\s*载荷",
+    "制品": r"(?:构建|编译|测试|交付|发布|打包|产物|CI|CD|软件|中间|部署)\s*制品",
+    "工件": r"(?:构建|编译|测试|交付|上游|下游|需求|设计|评审|产物|中间|静态|分析|输出|输入)\s*工件",
+    "接地": r"(?:事实|证据|模型|信息|回答|输出|生成|推理|断言|检索|上下文|文档)\s*接地",
+    "线束": r"(?:测试|评估|评测|运行|执行|校验|验证|Agent|LLM|AI|安全|工程)\s*线束",
+    "钩子": r"(?:代码|执行|生命周期|提交|前置|后置|插件|回调|安装|卸载|拦截|事件|消息|路由|验证|交互|窄屏|git|Git|pre-commit|pre-push|hook)\s*钩子|钩子(?:规则|脚本|机制|函数|拦截)",
+    "遥测": r"(?:软件|应用|服务|埋点|上报|监控|运行|性能|调用|辅助|前端|后端|客户端|服务端|系统|链路)\s*遥测",
+}
+
 COVERAGE_VACUUMS = [
     {
         "name": "(源码/仓库)调研并落成文档/分享",
@@ -166,15 +220,48 @@ PUSH_CROSS = re.compile(
     r"(不适用|不接|不用|不走).{0,10}调研|对内.{0,6}调研.{0,8}不")
 
 
+def _match_fence_open(line: str) -> tuple[str, int] | None:
+    """识别真正的围栏起始行，放行行首单行行内多反引号（如 ```foo```）。"""
+    m = _FENCE_OPEN_RE.match(line)
+    if not m:
+        return None
+    seq, rest = m.group(1), m.group(2)
+    if seq[0] == "`" and "`" in rest:
+        return None
+    return seq[0], len(seq)
+
+
+def _has_unclosed_fence(text: str) -> bool:
+    fence_char: str | None = None
+    fence_len = 0
+    for ln in text.splitlines():
+        if fence_char is not None:
+            if re.match(rf"^\s*{re.escape(fence_char)}{{{fence_len},}}\s*$", ln):
+                fence_char = None
+                fence_len = 0
+        else:
+            opened = _match_fence_open(ln)
+            if opened is not None:
+                fence_char, fence_len = opened
+    return fence_char is not None
+
+
 def strip_fences(text: str) -> str:
     """移除 markdown 代码围栏内的行。"""
-    out, in_fence = [], False
+    out: list[str] = []
+    fence_char: str | None = None
+    fence_len = 0
     for ln in text.splitlines():
-        if FENCE_RE.match(ln):
-            in_fence = not in_fence
+        if fence_char is not None:
+            if re.match(rf"^\s*{re.escape(fence_char)}{{{fence_len},}}\s*$", ln):
+                fence_char = None
+                fence_len = 0
             continue
-        if not in_fence:
-            out.append(ln)
+        opened = _match_fence_open(ln)
+        if opened is not None:
+            fence_char, fence_len = opened
+            continue
+        out.append(ln)
     return "\n".join(out)
 
 
@@ -196,12 +283,17 @@ def split_sentences(text: str) -> list[str]:
 
 def parse_frontmatter(text: str):
     """返回 (fm_dict, body, error)。优先 PyYAML，失败/缺失时走轻量解析。"""
-    if not text.startswith("---"):
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\r\n") != "---":
         return {}, text, None
-    parts = text.split("---", 2)
-    if len(parts) < 3:
-        return {}, text[3:], "frontmatter 未闭合（缺少第二个 ---）"
-    head, body = parts[1], parts[2]
+    close_idx = None
+    for idx in range(1, len(lines)):
+        if lines[idx].rstrip("\r\n").strip() == "---":
+            close_idx = idx
+            break
+    if close_idx is None:
+        return {}, "".join(lines[1:]), "frontmatter 未闭合（缺少第二个 ---）"
+    head, body = "".join(lines[1:close_idx]), "".join(lines[close_idx + 1:])
     if yaml is not None:
         try:
             data = yaml.safe_load(head)
@@ -627,6 +719,155 @@ def check_cross_skill_conflicts(skills: list[dict], known_dirs: set[str], add_fn
                 miss = "description 缺排除边界" if not has_desc_ex else "正文缺邻居分流/豁免说明"
                 add_fn(R_OMNI_TRIGGER, d, f"description 含全域触发词且{miss}")
 
+    check_lexical_priming(skills, add_fn)
+
+
+def load_tier1_lexicon(skills: list[dict]) -> tuple[str | None, list[str]]:
+    """从技能库内的语言规范表动态解析第一档生硬译词，零硬编码。"""
+    ordered = sorted(skills, key=lambda s: (0 if s["dir"] == "haohao-shuohua" else 1, s["dir"]))
+    for s in ordered:
+        dict_path = s["path"].parent / "references" / "symptom-dictionary.md"
+        if not dict_path.is_file():
+            continue
+        lines = read_text(dict_path).splitlines()
+        in_tier1 = False
+        words: list[str] = []
+        seen: set[str] = set()
+        for ln in lines:
+            st = ln.strip()
+            if not in_tier1:
+                if re.match(r"^(?:\*\*第一档|#{2,4}\s*.*第一档)", st):
+                    in_tier1 = True
+                continue
+            if re.match(r"^(?:\*\*第二档|#{1,4}\s|---+\s*$)", st):
+                break
+            if not st.startswith("|"):
+                continue
+            cells = [c.strip() for c in st.split("|")]
+            if len(cells) < 3:
+                continue
+            col1 = cells[1]
+            if not col1 or set(col1) <= {"-", ":", " "} or "怪词" in col1 or "原词" in col1:
+                continue
+            col1 = re.sub(r"（[^）]*）|\([^)]*\)|`[^`]*`", "", col1)
+            for part in re.split(r"[/／、]", col1):
+                for w in re.findall(r"[\u4e00-\u9fff]{2,}", part):
+                    if w not in seen:
+                        seen.add(w)
+                        words.append(w)
+        if words:
+            return s["dir"], words
+    return None, []
+
+
+def clean_prose_for_lex_check(line: str) -> str:
+    """清洗单行正文：剔除反例行、删除线、行内代码、链接目标、裸 URL、禁用说明引号与合法合成词。"""
+    if _LEX_ANTI_LINE_RE.match(line):
+        return ""
+    s = re.sub(r"~~[^~\n]+~~", " ", line)
+    s = _INLINE_CODE_RE.sub(" ", s)
+    s = _MD_LINK_TARGET_RE.sub(r"\1 ", s)
+    s = _BARE_URL_RE.sub(" ", s)
+    s = _REPLACE_SRC_RE.sub(r"\1 \2", s)
+    s = _BAN_QUOTE_GROUP_RE.sub(r"\1 ", s)
+    return _LEGIT_COMPOUNDS_RE.sub(" ", s)
+
+
+def _iter_active_prose_lines(text: str, skip_frontmatter: bool = False):
+    """逐行产出非围栏、非注释、非 frontmatter 区的正文行并保留 1-based 原行号。"""
+    lines = text.splitlines()
+    start = 0
+    if skip_frontmatter and lines and lines[0].strip() == "---":
+        for idx in range(1, len(lines)):
+            if lines[idx].strip() == "---":
+                start = idx + 1
+                break
+    fence_char: str | None = None
+    fence_len = 0
+    in_comment = False
+    for idx in range(start, len(lines)):
+        ln = lines[idx]
+        if fence_char is not None:
+            if re.match(rf"^\s*{re.escape(fence_char)}{{{fence_len},}}\s*$", ln):
+                fence_char = None
+                fence_len = 0
+            continue
+        if not in_comment:
+            opened = _match_fence_open(ln)
+            if opened is not None:
+                fence_char, fence_len = opened
+                continue
+        if in_comment:
+            if "-->" not in ln:
+                continue
+            ln = ln.split("-->", 1)[1]
+            in_comment = False
+        while True:
+            probe = _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), ln)
+            start_c = probe.find("<!--")
+            if start_c == -1:
+                break
+            end_c = ln.find("-->", start_c + 4)
+            if end_c == -1:
+                ln = ln[:start_c]
+                in_comment = True
+                break
+            ln = ln[:start_c] + " " + ln[end_c + 3:]
+        yield idx + 1, ln
+
+
+def check_lexical_priming(skills: list[dict], add_fn) -> None:
+    """X005: 检测提示词是否把库内语言规范第一档禁用词反向喂给模型。"""
+    owner_dir, words = load_tier1_lexicon(skills)
+    if not words:
+        return
+    matchers = [
+        (w, re.compile(_TIER1_COLLOCATIONS[w] if w in _TIER1_COLLOCATIONS else re.escape(w)))
+        for w in words
+    ]
+
+    def find_hits(cleaned: str) -> list[str]:
+        return [w for w, pat in matchers if pat.search(cleaned)]
+
+    for s in skills:
+        d = s["dir"]
+        hits: list[str] = []
+        hit_words: list[str] = []
+        seen_w: set[str] = set()
+
+        def record(loc: str, found: list[str]) -> None:
+            if loc not in hits:
+                hits.append(loc)
+            for w in found:
+                if w not in seen_w:
+                    seen_w.add(w)
+                    hit_words.append(w)
+
+        desc = str(s["fm"].get("description") or "")
+        if desc:
+            found = find_hits(clean_prose_for_lex_check(desc))
+            if found:
+                record("description（每轮常驻注入）", found)
+
+        if d != owner_dir:
+            for lineno, ln in _iter_active_prose_lines(s["raw"], skip_frontmatter=True):
+                found = find_hits(clean_prose_for_lex_check(ln))
+                if found:
+                    record(f"SKILL.md:{lineno}", found)
+            ref_dir = s["path"].parent / "references"
+            if ref_dir.exists():
+                for rf in sorted(ref_dir.rglob("*.md")):
+                    rel = rf.relative_to(s["path"].parent).as_posix()
+                    for lineno, ln in _iter_active_prose_lines(read_text(rf), skip_frontmatter=False):
+                        found = find_hits(clean_prose_for_lex_check(ln))
+                        if found:
+                            record(f"{rel}:{lineno}", found)
+
+        if hits:
+            locs = "、".join(hits[:4]) + (f" 等 {len(hits)} 处" if len(hits) > 4 else "")
+            terms = "、".join(f"「{w}」" for w in hit_words)
+            add_fn(R_LEX_PRIMING, d, f"命中 {terms}（{locs}）")
+
 
 def coverage_scan(skills: list[dict], known_names: set[str], external_ok: set[str] | None = None) -> list[dict]:
     """库级覆盖：C003 覆盖真空 / C001 悬空交接。只给线索，结论由人核对。"""
@@ -786,7 +1027,7 @@ def check_library_with_metrics(root: Path, max_desc_total: int = 4500, extra_ext
         if ref_dir.exists():
             scan_mds += [p for p in ref_dir.rglob("*.md")]
         for mf in scan_mds:
-            if sum(1 for ln in read_text(mf).splitlines() if FENCE_RE.match(ln)) % 2 == 1:
+            if _has_unclosed_fence(read_text(mf)):
                 add(R_FENCE_OPEN, d, f"{mf.relative_to(root)} 代码围栏未成对闭合")
 
         for t in extract_local_targets(strip_fences(raw)):

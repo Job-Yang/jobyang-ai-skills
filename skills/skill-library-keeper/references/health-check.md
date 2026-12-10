@@ -9,7 +9,7 @@
 
 | 层 | 谁来做 | 内容 | 可靠性 |
 | --- | --- | --- | --- |
-| **静态与线索 `F/D/R/P/S/C/B/X`** | `library_doctor.py`（纯标准库、零依赖） | frontmatter、预算与隐形必读、拐杖密度、跨技能极性冲突、引用与密钥 | 有正反夹具证明，高精确低噪声 |
+| **静态与线索 `F/D/R/P/S/C/B/X`** | `library_doctor.py`（纯标准库、零依赖） | frontmatter、预算与隐形必读、拐杖密度、跨技能极性冲突、引用与密钥 | 有正反测试样例证明，高精确低噪声 |
 | **语义 P3 与双模消融** | 人/LLM 改技能时过一遍（含强弱双模清单） | 强模型净增益、弱模型底线回归、唯一主责、退出条件与真实撞车 | 正则判不准，需真实样例对照 |
 | **离线活卷路由盲测** | `route_eval.py`（主线 E，零宿主绑定） | 纯中立描述下的漏触、邻居互抢、轻任务误触、多轮抖动与真翻车回归 | 靠活卷换题与乱序防刷分，不代表线上采纳 |
 | **线上真实运行态** | Harness / 真实运行 | 真实会话触发率、文件实际读取顺序、端到端成功率与跨天稳定性 | 本技能坚决不做 |
@@ -60,7 +60,7 @@ python3 scripts/library_doctor.py <目录> --baseline baseline.json        # 只
 | ID | 判什么 | 边界（避免误报） |
 | --- | --- | --- |
 | R001 | SKILL.md 与 references/*.md 正文引用的本地文件不存在（broken reference） | 只看正文（去掉代码围栏；references 里同时剥掉行内反引号语法占位），剥掉 `#锚点/?query`；相对 SKILL 或所在目录解析 |
-| R002 | SKILL.md / references 的代码围栏未闭合 | 只查 SKILL.md 与 references/，不查 tests/fixtures（负例夹具本就故意坏） |
+| R002 | SKILL.md / references 的代码围栏未闭合 | 只查 SKILL.md 与 references/，不查 tests/fixtures（负例测试样例本就故意坏） |
 
 ### C 类 · 库级覆盖（P1，站在整版图上找"洞"）
 
@@ -91,7 +91,7 @@ python3 scripts/library_doctor.py <目录> --baseline baseline.json        # 只
 | S001 | SKILL.md 正文 >500 行 | 建议下沉 references/ |
 | S002 | references/ 下 >200 行且顶部既无锚点目录也无分节标题 | 有清晰 `##` 分节即放行；不查 README |
 | S004 | reference 全技能没有任何文件点名（真孤儿） | 二级 reference（被别的 reference/脚本引用）是正常渐进披露，不算 |
-| S005 | 技能根目录散落 example/sample/template 命名的空壳文件（<40 字节） | 正常模板库、测试夹具不算 |
+| S005 | 技能根目录散落 example/sample/template 命名的空壳文件（<40 字节） | 正常模板库、测试样例不算 |
 | S006 | 疑似硬编码密钥 | 排除 tests/、fixtures、test_*.py（负例里会故意放假密钥串） |
 
 > 已**下线**的旧规则：S003（reference 嵌套不超过一层）——违背正常渐进披露，实测全是误报；
@@ -116,6 +116,7 @@ python3 scripts/library_doctor.py <目录> --baseline baseline.json        # 只
 | X002 | 相连或并行技能在小标题体例、翻案句型、机理-比喻顺序上持互斥立场 | 明确上游主导结构与修辞、下游只管保真去 AI 味 |
 | X003 | 单技能自身与 `references/` 对全局禁令、拆段权限、冒号/造词阈值或顺序自相矛盾 | 清理过时条款，只保留唯一生效规定 |
 | X004 | `description` 含全域触发词却缺少清晰排除边界或正文邻居分流 | 收窄触发条件；纯常驻姿态应升层归宿主 Harness |
+| X005 | 库内技能简介或正文出现语言规范第一档机翻怪词/黑话（反向喂词） | 改用自然中文或保留英文原词；物理语境或禁用说明例外 |
 
 ## 二、语义项与双模消融清单（P3，不写死正则）
 
@@ -140,13 +141,13 @@ python3 scripts/library_doctor.py <目录> --baseline baseline.json        # 只
 
 ## 四、先证明体检有效，再拿去修库
 
-脚本的可信度由正反夹具保证（`scripts/test_doctor.py`，零依赖、临时目录、自动清理）：
+脚本的可信度由正反测试样例保证（`scripts/test_doctor.py`，零依赖、临时目录、自动清理）：
 
 - **正例零误报**：一个完全合规的技能，跑完必须一条不报（否则规则会冤枉好技能，不可信）；
 - **反例全命中**：每类坏样例（坏 name、无 description、保留词、broken ref、硬绑定、超长、围栏未闭合、
   孤儿、假密钥）必须命中对应规则 ID。
 
-跑：`python3 scripts/test_doctor.py`。**跑不过夹具，就不能拿 doctor 去修技能库。**
+跑：`python3 scripts/test_doctor.py`。**跑不过测试样例，就不能拿 doctor 去修技能库。**
 
 ## 五、体检报告格式
 
