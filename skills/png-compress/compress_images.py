@@ -615,15 +615,15 @@ def main():
     ap.add_argument("--exclude", action="append", default=[], metavar="NAME",
                     help="在任意层级额外排除的目录名, 可重复(如 --exclude build_assets)")
     ap.add_argument("--no-hard-gate", action="store_true",
-                    help="关闭硬门禁(解码/宽高/alpha 校验), 不建议")
+                    help="关闭基础校验(解码/宽高/alpha 校验), 不建议")
     ap.add_argument("--no-quality-gate", action="store_true",
-                    help="关闭自动质量门禁(PSNR/SSIM/MAE), 不建议")
+                    help="关闭自动质量校验(PSNR/SSIM/MAE), 不建议")
     ap.add_argument("--quality-min-psnr", type=float, default=QUALITY_MIN_PSNR,
-                    help=f"质量门禁最低 PSNR, 默认 {QUALITY_MIN_PSNR}")
+                    help=f"质量校验最低 PSNR, 默认 {QUALITY_MIN_PSNR}")
     ap.add_argument("--quality-min-ssim", type=float, default=QUALITY_MIN_SSIM,
-                    help=f"质量门禁最低 SSIM(有 numpy 时启用), 默认 {QUALITY_MIN_SSIM}")
+                    help=f"质量校验最低 SSIM(有 numpy 时启用), 默认 {QUALITY_MIN_SSIM}")
     ap.add_argument("--quality-max-mae", type=float, default=QUALITY_MAX_MAE,
-                    help=f"质量门禁最大平均绝对误差, 默认 {QUALITY_MAX_MAE}")
+                    help=f"质量校验最大平均绝对误差, 默认 {QUALITY_MAX_MAE}")
     ap.add_argument("--quality-alpha-max-mae", type=float, default=QUALITY_ALPHA_MAX_MAE,
                     help=f"透明通道最大平均绝对误差, 默认 {QUALITY_ALPHA_MAX_MAE}")
     args = ap.parse_args()
@@ -643,13 +643,13 @@ def main():
     }
     if gate_cfg["quality_gate"] and Image is None:
         sys.exit(  # exit 1
-            "质量门禁需要 Python Pillow。请先安装: python3 -m pip install Pillow；\n"
-            "注意: Linux 上没有 macOS sips 兜底, Pillow 缺失时硬门禁同样整体失效,\n"
+            "质量校验需要 Python Pillow。请先安装: python3 -m pip install Pillow；\n"
+            "注意: Linux 上没有 macOS sips 兜底, Pillow 缺失时基础校验同样整体失效,\n"
             "      此时需要同时加 --no-hard-gate --no-quality-gate 才能跑通。"
         )
     if gate_cfg["hard_gate"] and Image is None and shutil.which("sips") is None:
         sys.exit(  # exit 1
-            "当前环境无 Python Pillow 且无 macOS sips, 硬门禁无法解码 PNG。\n"
+            "当前环境无 Python Pillow 且无 macOS sips, 基础校验无法解码 PNG。\n"
             "请安装 Pillow (python3 -m pip install Pillow), 或显式加 --no-hard-gate --no-quality-gate。"
         )
 
@@ -691,7 +691,7 @@ def main():
         "on" if Image is not None else "skipped(Pillow missing)"
     )
     ssim_state = "on" if np is not None else "skipped(numpy missing)"
-    print(f"自检门禁: hard={'on' if gate_cfg['hard_gate'] else 'off'} | "
+    print(f"自检校验: hard={'on' if gate_cfg['hard_gate'] else 'off'} | "
           f"quality={quality_state} | ssim={ssim_state}")
 
     if not pngs:
@@ -715,8 +715,8 @@ def main():
     print(f"压缩: {st['n_comp']}  跳过(缓存): {st['n_skip']}  "
           f"已知坏图(跳过): {st['n_bad']}  "
           f"保留原图(压不动): {st['n_kept']}  "
-          f"跳过(APNG): {st['n_animated']}  硬门禁回退: {st['n_hard_gate']}  "
-          f"质量门禁回退: {st['n_quality_gate']}  失败: {st['n_err']}")
+          f"跳过(APNG): {st['n_animated']}  基础校验回退: {st['n_hard_gate']}  "
+          f"质量校验回退: {st['n_quality_gate']}  失败: {st['n_err']}")
     print(f"本轮压缩前: {human(st['tot_before'])}  压缩后: {human(st['tot_after'])}  "
           f"节省: {human(saved)} ({ratio:.1f}%)")
     print(f"耗时: {dt:.1f}s")

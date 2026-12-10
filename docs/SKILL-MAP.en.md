@@ -28,10 +28,10 @@ Status: ✅ available　⏸ deferred　❌ rejected
 | ✅ implement-spec | Compile approved proposal/refactor into coding Spec | PRD/RFC/goal → deep modules+1-commit steps | Actionable coding plan anywhere | Auto-routes `repo` / `local` / `ephemeral` |
 | ✅ spec-battle | Clean-context adversarial Spec/PRD blind review | doc+code → 4-part objections+hand-off list | Prevents author blind spots | Runs isolated read-only cross-model subagent |
 | ✅ go-work | Low-context step-by-step execution, resume & archive | open Spec → commits+archive with `.ignore` | Resumes cleanly across sessions | Up to 3 temporary detached worktrees |
-| ✅ diff-review | Read-only deep Code Review + Skeptic false-positive filter | diff/PR → sign-off or paste-ready comments | Worktree test check & severity filter | Multi-team monorepo rollout/concurrency audit |
+| ✅ code-audit | Read-only deep Code Audit + Skeptic false-positive filter | diff/PR → sign-off or paste-ready comments | Worktree test check & severity filter | Multi-team monorepo rollout/concurrency audit |
 | ✅ code-bugfix | Red-loop root-cause debugging & Sibling Sweep | bug/error → red repro+3 ranked hypotheses+tests | 10-rung repro ladder + secret redaction | Safe git bisect worktree + Sibling Sweep |
-| ✅ pr-prep | PR hygiene check, split advice, description & offline HTML tour | branch → PR summary+`$TMPDIR` HTML report | Catches leaked state & oversized PRs | Rollout toggle & rollback readiness check |
-| ✅ vdd | Evidence-based completion gate & multi-turn drift control | done claim → verified proof & clear sign-off | Independent anti-fabrication gate | Clean split from `diff-review` / `code-bugfix`; supports adversarial panel |
+| ✅ code-review | Interactive human-AI code review workbench, decision log & PR prep | single/multi-repo workspace → interactive workbench + decision log + PR summary | Zero repo pollution, multi-repo & log search | Rollout toggle, leak checks & rollback readiness |
+| ✅ vdd | Evidence-based completion gate & multi-turn drift control | done claim → verified proof & clear sign-off | Independent anti-fabrication gate | Clean split from `code-audit` / `code-review` / `code-bugfix`; supports adversarial panel |
 
 ### Group 2 · Product Incubation & Prototyping (`product-opc`)
 
@@ -93,8 +93,8 @@ In-repo full engineering lifecycle (personal `docs/` | monorepo `.agent-work/` z
     → implement-spec (deep modules + Source hash + 1-commit steps)
     → spec-battle (clean-context prosecution → 4-way defense → 1 press → human ruling)
     → go-work (light coordinator + subagents/worktrees + resume + archive)
-    → diff-review (layered CR + Skeptic filter) / code-bugfix (red loop + 3 hypotheses)
-    → pr-prep (hygiene + split + PR summary + $TMPDIR HTML tour) → vdd (final evidence gate)
+    → code-audit (layered audit + Skeptic filter) / code-bugfix (red loop + 3 hypotheses)
+    → code-review (interactive workbench + line comments + decision log + PR export) → vdd (final evidence gate)
 
 Decision cross-chain:
   socratic-clarify → root-rethink → steelman-choice → claim-check / argument-reading → minimum-experiment
@@ -111,7 +111,7 @@ Key non-overlap boundaries:
 - **claim-check vs argument-reading**: single discrete claim verification vs full-article argument reconstruction.
 - **root-rethink vs code-bugfix**: design/process rethinking vs reproducible red-loop debugging.
 - **engineering-docs vs implement-spec**: reviewable RFC/ADR for humans vs module signatures, seams & 1-commit steps for coding agents.
-- **spec-battle vs diff-review vs vdd vs pr-prep**: `spec-battle` challenges pre-code docs; `diff-review` performs read-only line-level CR with Skeptic filtering; `vdd` enforces completion proof & anti-drift (plus optional multi-role adversarial panels); `pr-prep` packages PR descriptions, splits & offline HTML tours.
+- **spec-battle vs code-audit vs vdd vs code-review**: `spec-battle` challenges pre-code docs; `code-audit` performs read-only line-level bug hunting with Skeptic filtering; `vdd` enforces completion proof & anti-drift (plus optional multi-role adversarial panels); `code-review` runs the interactive human-AI review workbench, decision log & PR packaging.
 
 ## 4. Add / Change Checklist
 

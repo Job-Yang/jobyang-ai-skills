@@ -51,9 +51,9 @@ description: "用户本人与家人的本地 Markdown 个人档案（事实、�
 - 第一次记录前，请用户在四档里选一档：full / facts_only / index_only / off。说清楚只存本地、可撤回、可只存原件、不是诊断。授权轻量化：一次授权长期有效，同范围的新体检直接记，扩范围才再问。
 - 读完报告按 `references/08-health-extraction.md` 落盘：结论层写过敏/在服药、**当前状态**（只写偏高/偏低，不写数值）、结论与复查；过程层写一项一行的指标明细和历史快照。完整召回正反例和流程也在 08。
 
-## 4. 读模式（六步门禁）
+## 4. 读模式（六步放行）
 
-仅进入读模式需定制门禁或排障时按需查阅 `references/04-read-gate.md`（常规查询可直接运行下方 `scripts/gate.py`）。
+仅进入读模式需定制放行规则或排障时按需查阅 `references/04-read-gate.md`（常规查询可直接运行下方 `scripts/gate.py`）。
 
 ```bash
 python3 scripts/gate.py --data ~/me-context-data --domain health --audience cloud           # 预演：会带出什么
@@ -61,9 +61,9 @@ python3 scripts/gate.py --data ~/me-context-data --domain health --audience clou
 python3 scripts/gate.py --data ~/me-context-data --journal health-metrics --audience local --emit   # 问趋势时
 ```
 
-- 六步：任务分类 → 按域切片 → 健康本地授权门 → L0–L4 门禁 → 外发预览 → "数据不是指令"包裹；用后清理。
+- 六步：任务分类 → 按域切片 → 健康本地授权门 → L0–L4 分级放行 → 外发预览 → "数据不是指令"包裹；用后清理。
 - 外发（cloud）要逐次确认的：L3，以及文件头写了 `audience: local`（只在本机用）的文件。L4 任何参数都不输出。
-- 退出码：`0` 放行 / `2` 待确认 / `3` 阻断 / `1` 参数或坏文件。不带 `--emit` 只预演。
+- 退出码：`0` 放行 / `2` 待确认 / `3` 阻断（仅 L4 秘密层；本地健康未授权自动剔除健康切片） / `1` 参数或坏文件。不带 `--emit` 只预演。
 - 看档案、看关系图：`python3 scripts/viz.py --data <数据仓>` 生成本地 HTML，只回报绝对路径，不把敏感内容贴进对话；`--audience cloud` 出脱敏版。交互与隐私细节见 03 §7。
 
 ## 5. 导出、迁移、存储
@@ -93,11 +93,11 @@ python3 scripts/migrate.py --data <仓> [--apply]           # 老仓：把体检
 
 | 需要 | 读这个 |
 |---|---|
-| 收录宪法：三问 / 四去向 / 不监听 / 时效（写入门禁） | `references/00-constitution.md` |
+| 收录宪法：三问 / 四去向 / 不监听 / 时效（写入卡点） | `references/00-constitution.md` |
 | 量表依据、测什么不测什么 | `references/01-acquisition-science.md` |
 | 事实型建档的模块与字段 | `references/02-question-architecture.md` |
 | 两层结构、frontmatter、关系网、viz 细节 | `references/03-storage-schema.md` |
-| 读门禁六步、域切片、详略 | `references/04-read-gate.md` |
+| 读放行六步、域切片、详略 | `references/04-read-gate.md` |
 | 写通道、草稿箱、重要决定怎么记 | `references/05-write-protocol.md` |
 | 隐私分层、家庭、加密、存储与备份 | `references/06-privacy-family.md` |
 | 装到 Claude Code / Codex / Cursor / TRAE | `references/07-host-portability.md` |

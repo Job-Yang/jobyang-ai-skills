@@ -27,7 +27,7 @@
 
 ## 二、已补齐缺口与当前结论
 
-**本轮已补齐方案之后的编码、审查与 PR 交付 6 项核心缺口（兼容个人仓与多人公司大仓）：** `implement-spec`、`spec-battle`、`go-work`、`diff-review`、`code-bugfix`、`pr-prep`，并通过 `shared/` 单源交接契约与 `workspace_guard.py` 解决多技能协同交接与零仓污染问题。当前无紧迫硬缺口。
+**本轮已补齐方案之后的编码、审查与评审交付 6 项核心缺口（兼容个人仓与多人公司大仓）：** `implement-spec`、`spec-battle`、`go-work`、`code-audit`、`code-bugfix`、`code-review`，并通过 `shared/` 单源交接契约与 `workspace_guard.py` 解决多技能协同交接与零仓污染问题。当前无紧迫硬缺口。
 
 ## 三、观察项（等真实需求触发，不提前建）
 

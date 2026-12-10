@@ -148,7 +148,7 @@ function n(o){N[o.id]=o;}
  ['implement-spec','实现规格 spec','eng','exist'],
  ['spec-battle','方案盲审 battle','eng','exist'],
  ['go-work','分步编码执行','eng','exist'],
- ['diff-review','只读深度 CR','eng','exist'],
+ ['code-audit','只读深度审计','eng','exist'],
  ['code-bugfix','红灯排障修复','eng','exist'],
  ['steelman-choice','钢人抉择','think','exist'],['root-rethink','归本重推','think','exist'],
  ['claim-check','说法核查','think','exist'],['argument-reading','论证精读','think','exist'],
@@ -171,7 +171,7 @@ function n(o){N[o.id]=o;}
 ].forEach(([id,label,c])=>n({id,label,d:2,c}));
 
 // —— 列 4：交付前关口 ——
-n({id:'pr-prep',label:'PR 打包与视觉导览',d:3,c:'eng'});
+n({id:'code-review',label:'交互评审与决策台',d:3,c:'eng'});
 n({id:'vdd',label:'完成验证与对抗评审',d:3,c:'eng'});
 
 // —— 列 5：产出 ——
@@ -192,7 +192,7 @@ e('t_verify','claim-check',2);e('t_verify','argument-reading',2);
 e('t_try','minimum-experiment',2);e('t_learn','reverse-teardown',2);
 e('t_build','brief',2);e('t_build','compass',2);e('t_build','engineering-docs',2);
 e('t_code','implement-spec',3);e('t_code','spec-battle',2);e('t_code','go-work',3);
-e('t_fix','code-bugfix',2);e('t_fix','diff-review',3);
+e('t_fix','code-bugfix',2);e('t_fix','code-audit',3);
 e('t_write','feynman');e('t_write','sansi');e('t_write','writing-craft',2);e('t_write','haohao-eval');e('t_write','infographic');
 e('t_tool','png');e('t_tool','video');e('t_tool','briefing');e('t_tool','me-context');e('t_tool','skill-library-keeper');
 
@@ -205,9 +205,9 @@ e('hub_brief','implement-spec',2);e('hub_design','implement-spec');
 // 研发全周期
 e('engineering-docs','o_plan');e('engineering-docs','hub_spec',2);
 e('implement-spec','hub_spec',3);e('spec-battle','hub_spec',2);
-e('hub_spec','go-work',3);e('go-work','diff-review',2);
-e('diff-review','pr-prep',3);e('code-bugfix','diff-review');e('code-bugfix','vdd',2);
-e('pr-prep','vdd',3);e('pr-prep','o_code',3);e('vdd','o_ship',3);
+e('hub_spec','go-work',3);e('go-work','code-audit',2);
+e('code-audit','code-review',3);e('code-bugfix','code-audit');e('code-bugfix','vdd',2);
+e('code-review','vdd',3);e('code-review','o_code',3);e('vdd','o_ship',3);
 
 // 思维旁路
 e('steelman-choice','hub_proof',2);e('claim-check','hub_proof',2);
@@ -329,9 +329,9 @@ const DET={
  'implement-spec':['将确认需求编译为深模块接口+1-commit 步骤。','适配个人仓与大仓。','每步含 After 与可跑 Check。','照抄幻想假符号。'],
  'spec-battle':['干净只读子代理盲审方案/Spec。','防自我确认偏误。','起诉四件套+按需回流重算。','自问自答和稀泥。'],
  'go-work':['低上下文协调分步提交并归档 Spec。','断点跨会话无损续跑。','主会话不囤源码不篡改 Spec。','大段读码或偷改计划。'],
- 'diff-review':['分级 CR + Skeptic 证伪去误报。','只读不破坏现场。','高危标红人审+误报剔除。','硬凑低价值挑刺。'],
+ 'code-audit':['分级代码审计 + Skeptic 证伪去误报。','只读不破坏现场。','高危标红人审+误报剔除。','硬凑低价值挑刺。'],
  'code-bugfix':['秒级红灯复现→3假设证伪→回归+清扫。','防对着症状贴补丁。','命中同源相邻缺陷。','没见红灯先改代码。'],
- 'pr-prep':['卫生拦截、拆包建议与 $TMPDIR HTML 导览。','发 PR 不污染公司仓。','一分钟看清变更与回滚。','私密草稿误入仓或越权 push。'],
+ 'code-review':['多仓可视化评审、作者讲解、行级评论闭环与决策日志。','大幅降人审理解债且零污染。','一分钟看清调用链并可追查历史。','私密草稿误入仓或越权 push。'],
  vdd:['完成实证门禁与 3+1 多角色对抗评审团。','防无证报喜与盲区。','无问题敢签收无需修改。','未实测说应该行。'],
  hub_spec:['开放 Spec 状态核（Source hash+进度）。','防上游漂移硬跑。','漂移立即熔断。','脑补过期文档。'],
  hub_proof:['有纪律补充外部证据。','独立检索止损。','冲突交代清楚。','盲目乱搜。'],
@@ -367,7 +367,7 @@ const LINE_GUIDE={
  eng:{title:'研发全周期（个人仓 / 公司大仓通用）',color:'var(--eng)',
    sub:'技术方案、编码 Spec（Source hash 防漂移）、干净对抗盲审、低上下文分步落地、Skeptic CR、红灯排障、PR 视觉导览与 VDD/多角色终审。',
    when:'进代码仓开发新功能、重构、排障修 Bug、审同事 MR 或准备提 PR（配按需技能与轻量原则规则）。',
-   nodes:[['engineering-docs',1],['implement-spec',2],['spec-battle',3],['go-work',4],['diff-review',5],['pr-prep',6],['vdd',7]],
+   nodes:[['engineering-docs',1],['implement-spec',2],['spec-battle',3],['go-work',4],['code-audit',5],['code-review',6],['vdd',7]],
    branches:[['code-bugfix','分支：报错崩溃回归直接走红灯排障与 Sibling 清扫']]},
  think:{title:'批判决策线',color:'var(--think)',
    sub:'卡住时的旁路：重推根因、钢人二选一、核说法、精读论证与最小实验。',

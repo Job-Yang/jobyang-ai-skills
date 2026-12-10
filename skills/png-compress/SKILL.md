@@ -1,6 +1,6 @@
 ---
 name: png-compress
-description: 本地批量压缩工程 PNG（pngquant+oxipng 增量缓存与质量门禁）。用户说「批量压一下工程 PNG」「减小图片体积」时触发；非 git 目录原地覆盖须显式放行或用 --output-dir。不适用：非 PNG 格式或单图精修。
+description: 本地批量压缩工程 PNG（pngquant+oxipng 增量缓存与质量校验）。用户说「批量压一下工程 PNG」「减小图片体积」时触发；非 git 目录原地覆盖须显式放行或用 --output-dir。不适用：非 PNG 格式或单图精修。
 ---
 
 # PNG 批量压缩
@@ -14,7 +14,7 @@ description: 本地批量压缩工程 PNG（pngquant+oxipng 增量缓存与质�
 3. **自动压缩**新增/改动的图，增量持续可用（缓存可提交进仓库，团队/CI 共享）
 4. **小图友好**——20K 以下 icon 用更保守的质量下限，避免糊
 5. **变大回退**——压完比原图还大就丢弃，保留原图（icon 常见）
-6. **压后自检**——默认校验可解码/宽高不变/alpha 不丢，再用 PSNR/SSIM/MAE 做自动质量门禁；不通过就回退原图
+6. **压后自检**——默认校验可解码/宽高不变/alpha 不丢，再用 PSNR/SSIM/MAE 做自动质量校验；不通过就回退原图
 7. **动图保护**——检测到 APNG 直接保留原图，不把动画误压成单帧
 8. **原地覆盖有护栏**——见下，默认不允许在不可恢复的位置乱改用户文件
 
@@ -37,9 +37,9 @@ description: 本地批量压缩工程 PNG（pngquant+oxipng 增量缓存与质�
 
 | exit code | 含义 |
 |---|---|
-| 0 | 全部成功(含门禁回退、已知坏图跳过——这些是正常业务结果) |
+| 0 | 全部成功(含校验回退、已知坏图跳过——这些是正常业务结果) |
 | 1 | 参数/路径错误、缺依赖、护栏拒绝原地覆盖 |
-| 2 | 有图真失败(解码失败、pngquant/oxipng 报错);硬门禁/质量门禁回退**不计入**失败 |
+| 2 | 有图真失败(解码失败、pngquant/oxipng 报错);基础校验/质量校验回退**不计入**失败 |
 
 ## 怎么用
 
@@ -78,9 +78,9 @@ bash <SKILL_DIR>/compress.sh /path/to/iOSProject -j 8
 
 ```
 扫描到 PNG: 1234 张 | 缓存已记录: 0 张 | 已知坏图: 1 张 | 并行: 8 | 原地覆盖
-自检门禁: hard=on | quality=on | ssim=on
+自检校验: hard=on | quality=on | ssim=on
 ===== 完成 =====
-压缩: 900  跳过(缓存): 0  已知坏图(跳过): 1  保留原图(压不动): 330  跳过(APNG): 4  硬门禁回退: 0  质量门禁回退: 2  失败: 0
+压缩: 900  跳过(缓存): 0  已知坏图(跳过): 1  保留原图(压不动): 330  跳过(APNG): 4  基础校验回退: 0  质量校验回退: 2  失败: 0
 本轮压缩前: 45.2MB  压缩后: 12.8MB  节省: 32.4MB (71.7%)
 耗时: 38.5s
 ```
@@ -103,12 +103,12 @@ oxipng -o max --strip all -q out.png
 
 **压后自检（默认开启）：**
 
-1. 硬门禁：用 Pillow（没有则退到 macOS `sips`）解码原图和候选图，要求候选图可解码、宽高不变、原图有 alpha 时候选图不能丢 alpha、动画帧数不能变化。
-2. 质量门禁：用 Pillow 计算 before/after 像素差异。默认阈值是 `PSNR >= 28`、`SSIM >= 0.95`（有 numpy 时启用）、`MAE <= 12`、`alpha MAE <= 3`。透明图会分别垫白底/黑底对比，避免只看透明像素导致误判。
+1. 基础校验：用 Pillow（没有则退到 macOS `sips`）解码原图和候选图，要求候选图可解码、宽高不变、原图有 alpha 时候选图不能丢 alpha、动画帧数不能变化。
+2. 质量校验：用 Pillow 计算 before/after 像素差异。默认阈值是 `PSNR >= 28`、`SSIM >= 0.95`（有 numpy 时启用）、`MAE <= 12`、`alpha MAE <= 3`。透明图会分别垫白底/黑底对比，避免只看透明像素导致误判。
 3. 动图保护：APNG 不进入有损量化，直接保留并写入缓存。
-4. 回退策略：任何门禁不通过都保留原图，并把原图 hash 记入缓存，下次不再重复尝试。输出会打印 `[HARD-GATE]` 或 `[QUALITY-GATE]` 的文件清单。
+4. 回退策略：任何校验不通过都保留原图，并把原图 hash 记入缓存，下次不再重复尝试。输出会打印 `[HARD-GATE]` 或 `[QUALITY-GATE]` 的文件清单。
 
-> 这套自动门禁只负责拦"坏图/尺寸变了/alpha 丢了/明显灾难性劣化"。"到底糊不糊"仍然有主观性，建议每轮再按体积下降最大、压缩比例最高、AppIcon/launchscreen、透明 icon 等维度做肉眼抽检。
+> 这套自动校验只负责拦"坏图/尺寸变了/alpha 丢了/明显灾难性劣化"。"到底糊不糊"仍然有主观性，建议每轮再按体积下降最大、压缩比例最高、AppIcon/launchscreen、透明 icon 等维度做肉眼抽检。
 
 **可调参数（在 `compress_images.py` 顶部）：**
 
@@ -120,14 +120,14 @@ oxipng -o max --strip all -q out.png
 | `DITHER` | `1.0` | 抖动强度，TinyPNG 默认开启 |
 | `OXIPNG_LEVEL` | `max` | 无损级别，嫌慢可改 `4` |
 | `CACHE_NAME` | `.png_compress_cache.json` | 缓存文件，建议提交进仓库 |
-| `QUALITY_MIN_PSNR` | `28.0` | 自动质量门禁最低 PSNR |
-| `QUALITY_MIN_SSIM` | `0.95` | 自动质量门禁最低 SSIM（有 numpy 时启用） |
-| `QUALITY_MAX_MAE` | `12.0` | 自动质量门禁最大平均绝对误差 |
+| `QUALITY_MIN_PSNR` | `28.0` | 自动质量校验最低 PSNR |
+| `QUALITY_MIN_SSIM` | `0.95` | 自动质量校验最低 SSIM（有 numpy 时启用） |
+| `QUALITY_MAX_MAE` | `12.0` | 自动质量校验最大平均绝对误差 |
 | `QUALITY_ALPHA_MAX_MAE` | `3.0` | 透明通道最大平均绝对误差 |
 
 **依赖与跨平台注意：**
 
 - macOS：`brew install pngquant oxipng`
 - Ubuntu：`sudo apt-get install pngquant` + `cargo install oxipng`（或下 GitHub release 二进制）
-- **Linux 没有 macOS `sips` 兜底**：Pillow 缺失时硬门禁和质量门禁会同时整体失效，需要 `python3 -m pip install Pillow`，或同时加 `--no-hard-gate --no-quality-gate` 才能跑通（只加 `--no-quality-gate` 会在门禁前置检查直接报错退出）。
+- **Linux 没有 macOS `sips` 兜底**：Pillow 缺失时基础校验和质量校验会同时整体失效，需要 `python3 -m pip install Pillow`，或同时加 `--no-hard-gate --no-quality-gate` 才能跑通（只加 `--no-quality-gate` 会在校验前置检查直接报错退出）。
 - 测试：`python3 -m unittest discover -s tests -v`（全部在 /tmp 临时目录造素材，不碰用户文件）。

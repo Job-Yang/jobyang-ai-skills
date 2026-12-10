@@ -20,9 +20,9 @@ AI 时代最容易被低估的，是那些能反复起作用的工作方式。�
 | [implement-spec](./skills/implement-spec/) | 可执行实现规格：把需求、RFC 或重构目标编译为深模块接口、接缝替身、兼容迁移与 1-commit 步骤。 |
 | [spec-battle](./skills/spec-battle/) | 方案与规格对抗盲审：开工前由独立只读检察逐行核对源码并提出四件套异议，辩方四分法回应后交人裁决。 |
 | [go-work](./skills/go-work/) | 低上下文分步编码执行：轻量协调每步独立上下文落地与安全并行 worktree，断点无损续跑，完工归档。 |
-| [diff-review](./skills/diff-review/) | 只读深度 Code Review：按规模与高危路径分级审查，经 Skeptic 证伪去误报与隔离验测，输出报告或评审评论。 |
+| [code-audit](./skills/code-audit/) | 只读深度代码审计：按规模与高危路径分级审查，经 Skeptic 证伪去误报与隔离验测，输出报告或评审评论。 |
 | [code-bugfix](./skills/code-bugfix/) | 红灯驱动根因修复：先建秒级确定性复现回路、证伪排序假设锁定唯一根因后再改代码，并锁入回归测试。 |
-| [pr-prep](./skills/pr-prep/) | 变更打包与发布前检：拦截隐私/工作区泄漏、给大 PR 拆分建议、生成说明骨架与 `$TMPDIR` 离线视觉导览 HTML。 |
+| [code-review](./skills/code-review/) | 人机交互代码评审台：多仓与单仓改动可视化导航、作者讲解、行级评论闭环、本地决策日志与 PR 备料。 |
 | [vdd](./skills/vdd/) | 面向验证的开发：在宣称“做完了/没问题”之前跑完实证门禁与多轮重构防漂移，敢明确说“符合设计，不用改”。 |
 
 ### 2. 产品孵化与原型（`product-opc`）
@@ -139,9 +139,10 @@ cp -R jobyang-ai-skills/skills/video-reader ~/.claude/skills/video-reader
     ├── ai-briefing/
     ├── argument-reading/
     ├── claim-check/
+    ├── code-audit/
     ├── code-bugfix/
+    ├── code-review/
     ├── content-infographic/
-    ├── diff-review/
     ├── engineering-docs/
     ├── feynman-explainer/
     ├── go-work/
@@ -154,7 +155,6 @@ cp -R jobyang-ai-skills/skills/video-reader ~/.claude/skills/video-reader
     ├── opportunity-scorecard/
     ├── outside-view/
     ├── png-compress/
-    ├── pr-prep/
     ├── product-brief/
     ├── reverse-teardown/
     ├── root-rethink/

@@ -20,9 +20,9 @@ This repository is not a prompt cheat sheet. Each Skill should be a compact piec
 | [implement-spec](./skills/implement-spec/) | Executable implementation spec: compiles confirmed requirements, RFCs, or refactors into deep-module interfaces, test seams, compatible migrations, and 1-commit steps. |
 | [spec-battle](./skills/spec-battle/) | Adversarial doc review before implementation: runs a clean read-only prosecutor against PRDs, RFCs, or specs with four-part objections and structured user rulings. |
 | [go-work](./skills/go-work/) | Low-context step-by-step execution: orchestrates isolated step contexts, parallel detached worktrees, lossless cross-session resume, and spec archiving. |
-| [diff-review](./skills/diff-review/) | Read-only deep code review: scales review depth by size and risk, filters false positives with Skeptic verification, tests in isolation, and drafts PR feedback. |
+| [code-audit](./skills/code-audit/) | Read-only deep code audit: scales review depth by size and risk, filters false positives with Skeptic verification, tests in isolation, and drafts PR feedback. |
 | [code-bugfix](./skills/code-bugfix/) | Red-loop root-cause debugging: builds a fast deterministic repro first, falsifies ranked hypotheses, pins the fix with a red-to-green regression test, and sweeps siblings. |
-| [pr-prep](./skills/pr-prep/) | PR packaging & pre-merge check: flags workspace leaks, advises on splitting oversized diffs, drafts reviewer-ready notes, and builds offline visual HTML walkthroughs in `$TMPDIR`. |
+| [code-review](./skills/code-review/) | Interactive human-AI code review workbench: multi-repo & single-repo flow map, author explanations, line comments, local decision log, and PR packaging. |
 | [vdd](./skills/vdd/) | Verification-driven development: enforces empirical completion gates and anti-drift contracts before claiming "done" or "no problem". |
 
 ### 2. Product Incubation & Prototyping (`product-opc`)
@@ -139,9 +139,10 @@ Keep each Skill directory intact. Do not copy only `SKILL.md`, because some Skil
     ├── ai-briefing/
     ├── argument-reading/
     ├── claim-check/
+    ├── code-audit/
     ├── code-bugfix/
+    ├── code-review/
     ├── content-infographic/
-    ├── diff-review/
     ├── engineering-docs/
     ├── feynman-explainer/
     ├── go-work/
@@ -154,7 +155,6 @@ Keep each Skill directory intact. Do not copy only `SKILL.md`, because some Skil
     ├── opportunity-scorecard/
     ├── outside-view/
     ├── png-compress/
-    ├── pr-prep/
     ├── product-brief/
     ├── reverse-teardown/
     ├── root-rethink/

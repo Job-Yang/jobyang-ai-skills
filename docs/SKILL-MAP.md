@@ -28,10 +28,10 @@
 | ✅ implement-spec | 把已拍板方案或重构编译为可执行编码 Spec | PRD/RFC/目标 → 深模块接口+1-commit 步骤 | 独立拆出可执行 Spec | 按 `repo` / `local` / `ephemeral` 自动落位 |
 | ✅ spec-battle | 开工前跨上下文独立检察对抗盲审 PRD/RFC/Spec | 文档+源码 → 四件套异议+人裁修改清单 | 独立防作者盲区 | 可路由全新只读跨模型子代理 |
 | ✅ go-work | 低上下文按 Spec 分步落地、断点续跑并归档 | 开放 Spec → 分步提交+归档配 `.ignore` | 单会话或子代理续跑 | 支持最多 3 路临时 detached worktree |
-| ✅ diff-review | 只读深度 CR：分层审查 + Skeptic 证伪去误报 | Diff/PR → Sign-off 报告或审人评论草稿 | 隔离 worktree 验测 | 含多人大仓兼容/并发/回滚检查 |
+| ✅ code-audit | 只读深度代码审计：分层排查 + Skeptic 证伪去误报 | Diff/PR → Sign-off 报告或审人评论草稿 | 隔离 worktree 验测 | 含多人大仓兼容/并发/回滚检查 |
 | ✅ code-bugfix | 红灯驱动根因排障、3 假设停损与回归锁死 | 报错/症状 → 唯一根因+红转绿回归测试 | 10 级复现梯队+脱敏 | 临时 worktree 安全二分与同类清扫 |
-| ✅ pr-prep | PR 拆分建议、说明骨架、大改动离线视觉导览与前检 | 本地分支 → PR 说明+`$TMPDIR` 离线 HTML | 拦截泄漏与过大单 PR | 检查兼容混跑与回滚开关预案 |
-| ✅ vdd | 宣称完成前的实证门禁与跨轮大重构防漂移 | 完成声明 → 实测证据核验与边界裁决 | 独立防虚报与过度改 | 与 `diff-review`/`code-bugfix` 清晰分流 |
+| ✅ code-review | 人机交互代码评审台、行级评论闭环、本地决策日志与 PR 备料 | 多仓/单仓工作区 → 可视化评审台+决策日志+PR 说明 | 零仓外污染、多仓联动与检索回溯 | 检查兼容混跑、卫生泄漏与回滚预案 |
+| ✅ vdd | 宣称完成前的实证门禁与跨轮大重构防漂移 | 完成声明 → 实测证据核验与边界裁决 | 独立防虚报与过度改 | 与 `code-audit`/`code-review`/`code-bugfix` 清晰分流 |
 
 ### 组 2 · 产品孵化与原型 (`product-opc`：发现 → 评估 → 定义 → 设计 → 实验 → 拆解)
 
@@ -99,9 +99,9 @@
     ↓
   go-work（轻量协调器 + 独立子代理 + worktree 并行 + Git/本地断点续跑 + 完工归档）
     ↓
-  diff-review（只读分层 CR + Skeptic 证伪 + 审人评论） / code-bugfix（秒级红灯 + 3 假设停损）
+  code-audit（只读深度审计 + Skeptic 证伪 + 审人评论） / code-bugfix（秒级红灯 + 3 假设停损）
     ↓
-  pr-prep（卫生拦截 + 拆分建议 + PR 说明 + 离线视觉导览 HTML + 回滚前检）→ vdd（完成终审门禁）
+  code-review（交互式评审会 + 行级评论 + 本地决策日志 + PR 说明与前检）→ vdd（完成终审门禁）
 
 决策横链（任意一环卡住时进入，用完回到主链）：
   socratic-clarify（问题不清）→ root-rethink（路径失效/在打补丁）
@@ -125,7 +125,7 @@
 - **reverse-teardown vs style-compass**：学外部成品 vs 评审/设计自己的页面。
 - **root-rethink vs code-bugfix**：通用方案/设计跳出补丁循环用 `root-rethink`；报错、崩溃与性能回归用 `code-bugfix` 先建红灯回路。
 - **engineering-docs vs implement-spec**：前者产面向评审人拍板的 RFC/ADR 与工程图；后者产面向编码 Agent 执行的模块签名、接缝替身与 1-commit 步骤。
-- **spec-battle vs diff-review vs vdd vs pr-prep**：`spec-battle` 开工前盲审需求或 Spec 文档；`diff-review` 只读逐行审查代码改动并证伪去误报；`vdd` 守宣称完成前的实证门禁与跨轮防漂移；`pr-prep` 做 PR 说明、拆分与离线视觉导览备料。
+- **spec-battle vs code-audit vs vdd vs code-review**：`spec-battle` 开工前盲审需求或 Spec 文档；`code-audit` 只读逐行审计代码改动并证伪去误报；`vdd` 守宣称完成前的实证门禁与跨轮防漂移；`code-review` 提供带讲解图、行级评论闭环、本地决策日志与 PR 备料的交互式评审工作台。
 - **feynman vs writing-craft vs engineering-docs**：三层拆开、单向握手——`feynman-explainer` 管源码/论文调研与客观机制报告（也为上游提供核实原料）；`engineering-docs` 管要评审拍板的研发方案与严谨工程图；`writing-craft` 管写给人看的表达型文章，并靠「一稿一主帅」隔离内部分支。
 - **writing-craft 内部分支边界**：不按字数或时间线硬切——经验分享/复盘/实录/安利/talk/slides 选 `sharing`；无花架子、自然口语化的同行直白判断与 `≤120` 字手记选 `opinion`；需要汤山专栏风味剖析激励博弈与历史周期选 `tangshan`。
 

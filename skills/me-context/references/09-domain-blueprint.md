@@ -17,7 +17,7 @@ frontmatter 复用 `personal-context/v1`：`schema / entity / layer / source / u
 - L2 一般偏好与概况 → cloud 按需；
 - L3 敏感（健康、财务明细、家庭细节）→ 本地完整、cloud 逐次确认；
 - L4 秘密（密钥、证件、私密事件）→ 永不入云。
-`audience: local` 标在分片上，与层门禁配合。
+`audience: local` 标在分片上，与分级放行配合。
 
 ### ③ 本地授权档（需要时一个 `CONSENT-<domain>.md`）
 涉及高敏领域时，在数据仓根放一份人可读可删的授权记录，四档通用：

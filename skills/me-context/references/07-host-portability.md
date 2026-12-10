@@ -25,7 +25,7 @@ Codex / Cursor 等支持 Agent Skills（SKILL.md 形态，已被 30+ 平台采�
 1. **粘贴 `ME.md` 全文**到对话开头。
 2. 在 `CLAUDE.md / AGENTS.md / .cursor/rules` 放一行索引，指向本地档案位置：
    ```markdown
-   # 我的个人档案在 ~/me-context-data/，需要时按 me-context 门禁读取。
+   # 我的个人档案在 ~/me-context-data/，需要时按 me-context 分级规则读取。
    ```
 3. 无文件能力时，附一段纯文本个人上下文片段。
 

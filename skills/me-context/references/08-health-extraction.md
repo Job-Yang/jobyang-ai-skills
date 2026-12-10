@@ -93,7 +93,7 @@
 - **共同决策 SDM**（Cochrane：医患结合证据与个人偏好共同决定）→ 关注项需本人确认/可删，AI 提议不替用户定，URL: https://www.cochrane.org/CD013822/BREASTCA_does-shared-decision-making-help-women-when-making-decisions-about-whether-or-not-participate-breast
 - 定位不变：生活辅助级、不诊断、不替代医生。
 
-## 2. provenance 枚举（当轮 AI 手填，只记录、不参与层门禁）
+## 2. provenance 枚举（当轮 AI 手填，只记录、不参与分级放行）
 `imported_report`（读电子报告/手填录入）· `imported_ocr`（扫描件识别草稿，须 `needs_review`）·
 `declared_interview`（本人口述）· `doctor_diagnosed`（医生明确诊断）。
 

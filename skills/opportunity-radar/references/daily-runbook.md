@@ -16,7 +16,7 @@
 
 技能不内置任何 token、文档链接和调度器。宿主参数缺失时不硬跑：sink 缺失就在任务输出里说明缺什么，不写到别的地方。怎么一键开启每日任务（含 query 模板）见 `daily-setup.md`。
 
-依赖：深挖环节调 `opportunity-scorecard`（十维评分）；结果文档是中文时，写前用 `haohao-shuohua/scripts/quick_scan.py` 过硬闸。脚本都在各技能自己的 `scripts/` 下，纯 Python 标准库，不安装任何东西。
+依赖：深挖环节调 `opportunity-scorecard`（十维评分）；结果文档是中文时，写前用 `haohao-shuohua/scripts/quick_scan.py` 过硬检查。脚本都在各技能自己的 `scripts/` 下，纯 Python 标准库，不安装任何东西。
 
 ## 每日漏斗
 
@@ -60,7 +60,7 @@
 
 **当天没有值得深挖的机会时**（仅限池子扩搜后仍无真实候选），标题写 `YYYY-MM-DD · 当天没有值得深挖的机会`，正文写扫描过的方向、已有信号、为什么没有一条能深挖，末尾同样附漏斗数字。
 
-中文写文档前跑 `python3 <haohao-shuohua>/scripts/quick_scan.py <条目文本>`，半角标点等硬闸项清零后再写；代码、URL、英文产品名里的半角符号属于豁免。
+中文写文档前跑 `python3 <haohao-shuohua>/scripts/quick_scan.py <条目文本>`，半角标点等必过检查项清零后再写；代码、URL、英文产品名里的半角符号属于豁免。
 
 ## 失败也要留痕
 

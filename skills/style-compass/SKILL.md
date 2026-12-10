@@ -10,7 +10,7 @@ description: "把需求或 PRD 做成带动效的可交互 UI 原型、tokens �
 - **quick / explore 输出**：高定可交互 HTML prototype（内置细线 SVG 图标与物理动效）＋实际使用的 tokens＋必要说明与假设（`explore` 额外附带轻量对比画廊 `gallery.html`）。
 - **full 输出**：`prototype/`＋`design-spec-<topic>.md`＋设计档案（`DESIGN.md`、`design/tokens.json`，见 `references/design-archive.md`）。
 - 脚本只依赖 Python 3.9+ 标准库；视觉验收通过 `scripts/capture_preview.mjs` 驱动宿主 Chromium 完成，缺少时明确标注“未视觉验收”。
-- 明确作为 OPC 设计节点（`.design`）运行时一律走 full，契约、门禁和输出目录服从适配器，不重开问诊；交接见 `references/handoff.md`。
+- 明确作为 OPC 设计节点（`.design`）运行时一律走 full，契约、卡点和输出目录服从适配器，不重开问诊；交接见 `references/handoff.md`。
 - 与 `engineering-docs` 的分工：工程技术评审方案（RFC/ADR）、严谨工程架构与时序图及技术速读页走 `engineering-docs`；交互式产品 UI 原型、工艺视觉与前端设计系统走本技能。
 
 ## 入场先选路径
@@ -32,7 +32,7 @@ description: "把需求或 PRD 做成带动效的可交互 UI 原型、tokens �
 4. 交付独立 HTML 页面时用实际 tokens 跑 final lint；完整页面或高交互原型的桌面与移动宽度优先运行 `node scripts/capture_preview.mjs`（或独立 Playwright）对照 `references/craft-packs.md` 六点清单核查截图后集中修复一轮（简单单部件或无浏览器时按需跳过并标“未视觉验收”）。
 5. 个人口味持久写入、外部发布和危险动作仍按原授权边界执行；quick／explore 稿在明确归档前不得称为正式审批通过。
 
-## full：四关与正式门禁
+## full：四关与正式卡点
 
 | 关卡 | 按阶段查阅 reference | 必跑脚本 | 产物 |
 |---|---|---|---|
@@ -66,7 +66,7 @@ python3 scripts/review_server.py --root <prototype目录>
 ## 关键约定
 
 - 视觉决策必须渲染后再判断；lint 只守确定性底线，不证明审美质量。
-- full 展示候选前过 direction 门禁，选定后过 final 门禁；语义变化退回原关卡。
+- full 展示候选前过 direction 卡点，选定后过 final 卡点；语义变化退回原关卡。
 - spec 从选定 HTML 自动导出，数值以实际 `design/tokens.json` 为准。
 - `SMELL-` 是提示，不是审美结论；接受默认长相时记录规则编号和理由。
 - 口味记录存在本机 `~/.style-compass/taste.md`，第一次写入前必须征得用户同意。

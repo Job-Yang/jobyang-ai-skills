@@ -65,7 +65,7 @@ me-context-data/                 # 私有数据仓：只在本机；备份由用
 | `scope` | 作用域（仅 inbox 草稿记账） | `general/engineering`，默认 general；engineering 不升格 profile | 否 |
 | `decision` | 当时分流去向（仅 inbox 草稿记账，可选） | `A` 进 context / `B` 分流技能 harness / `C` 不记 / `D` 只放索引；便于回看，缺省不强制 | 否 |
 | `freshness` | 时效稳定度（v11，可选） | `stable`（身份/禁忌/长期偏好，基本不变）/ `current`（在做什么/近期目标/当前方向，易过期）；缺省按域默认（见下表） | 否 |
-| `stale` | 已归档标记（v11，可选） | `true` = 已归档/转历史，不再当现行事实；读取只显"已归档"，不参与层门禁 | 否 |
+| `stale` | 已归档标记（v11，可选） | `true` = 已归档/转历史，不再当现行事实；读取只显"已归档"，不参与分级放行 | 否 |
 | `provenance` | 来源预留（v11，可选） | `建档/当轮对话/公开主页刷新/文件导入`；配 `provenance_date: YYYY-MM-DD`，只记录不判层 | 否 |
 
 ### freshness 默认表（缺省按 domain，保守兜底 stable，不误报稳定身份）
@@ -75,7 +75,7 @@ me-context-data/                 # 私有数据仓：只在本机；备份由用
 | identity / preferences / decisions / body / health / finance / network / relations | `stable` | 180 天 |
 | work / goals | `current` | 60 天 |
 
-显式 `freshness:` 覆盖默认。**只有 `current` 按龄判过期**：超 60 天未复核 → 读取/展示"可能过期（N 天未更新，上次更新 X）"弱提示；超 180 天体检建议"还成立吗？不成立就清/转历史"。`stable`（身份/禁忌/长期偏好）基本不变，**不因文件年老而误报过期**，180 天仅作可选年度轻拣。**提示只做提醒，绝不改变 L0–L4 层门禁与 fail-closed。**
+显式 `freshness:` 覆盖默认。**只有 `current` 按龄判过期**：超 60 天未复核 → 读取/展示"可能过期（N 天未更新，上次更新 X）"弱提示；超 180 天体检建议"还成立吗？不成立就清/转历史"。`stable`（身份/禁忌/长期偏好）基本不变，**不因文件年老而误报过期**，180 天仅作可选年度轻拣。**提示只做提醒，绝不改变 L0–L4 分级放行与 fail-closed。**
 
 > `scope` 只在 inbox 草稿用，可选；正式 profile frontmatter 不要求。lint 不因缺 scope 报错；
 > gate/export 不读 scope，切片/层级/导出行为不变。
