@@ -25,6 +25,6 @@ description: "按已确认方案分步写代码并落地：轻量协调、独立
 
 ## 3. 完工检查、归档与收口
 
-1. **全树／受影响校验**：所有步骤落地后跑通全套受影响检查（含个人仓特性文档 `Status: shipped` 更新），跨模块或 UI 交付且本机装有 `iloop` 时可按需用 `iloop gate --test-log <log> [--artifact <img>] --json` 做无状态收口机验；遇到明显拼写、导入或断言小错直接修正重跑，仅在同一根因卡住 2–3 轮或缺少环境权限时带最后 40 行日志报障停手。
+1. **全树／受影响校验**：所有步骤落地后跑通全套受影响检查（含个人仓特性文档 `Status: shipped` 更新），跨模块或 UI 交付且本机装有 `iloop` 时可按需用 `iloop status` 查看证据缺口并用 `iloop gate --json` 做无状态收口机验（团队执行器或 `iloop capture` 留下的证据记录会自动读取，也可显式传 `--test-log` / `--artifact`）；遇到明显拼写、导入或断言小错直接修正重跑，仅在同一根因卡住 2–3 轮或缺少环境权限时带最后 40 行日志报障停手。
 2. **归档 Spec 防搜索污染**：运行 `python3 <skill_dir>/scripts/workspace_guard.py archive --spec <spec.md> --root <目标仓或工作区路径>`（个人仓且已入库自动 `git mv`，同步写好 `archived/.ignore` 含 `*` 并自动暂存）；若用 `repo` 模式且尚未推送，可合并进最后一步或补充收尾提交。
 3. **清理临时树与交接**：单仓执行 `git worktree list` 与 `git log --oneline <start>..HEAD` 确认无遗留临时工作树并汇总；`multi-repo` 按实际改动子仓分别汇总变更与验证结果。**绝不擅自执行 `git push`**；建议下一步按需走 `code-review` 展开可视化评审与备料，或用 `code-audit` 独立排雷（两者均支持直接传入多仓伞目录 `--root`）。
