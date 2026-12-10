@@ -78,7 +78,20 @@ CJK = re.compile(r"[\u4e00-\u9fff]")
 APPENDIX = re.compile(r"^(附录|appendix|参考|references?)\b", re.I)
 
 NON_CODE_BACKTICK_RE = re.compile(
-    r"^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?|\d{1,3}(?:,\d{3})*)$"
+    r"^(?:"
+    r"\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?"
+    r"|\d{1,2}:\d{2}(?::\d{2})?(?:\s*[—–-]\s*\d{1,2}:\d{2}(?::\d{2})?)?"
+    r"|\d{1,3}(?:,\d{3})*"
+    r"|\d+\.\d+(?:\.\d+)?"
+    r"|(?:iOS|iPadOS|macOS|watchOS|Android|HarmonyOS|Xcode)\s+\d+(?:\.\d+)?(?:\s*[–—-]\s*\d+(?:\.\d+)?|\+)?"
+    r")$"
+)
+SOURCE_LINE_RE = re.compile(
+    r"(?:[A-Za-z0-9_.-]+\.[A-Za-z0-9_]+`?\s*(?:L\d+(?:[-–]\d+)?|第\s*\d+\s*行))"
+    r"|(?<![A-Za-z0-9_])L\d{2,}(?:[-–]\d{2,})?\b"
+)
+LABELED_ID_RE = re.compile(
+    r"(?:语雀|文档|工单|需求单|构建单?|logId|moduleId|repoId)\s*[:：]?\s*`?\d{7,}`?"
 )
 ENG_JARGON_RE = re.compile(
     r"(?:构建|编译|测试|发布|打包|产物)制品|制品(?=\s*`?[0-9vV])"
@@ -162,12 +175,12 @@ def blocks(text):
 
 
 def is_prose(b):
-    return not (b.startswith(("#", "|", "- ", "* ", "> ", "![", "<", "```")) or re.match(r"^\d+[.)]\s", b))
+    return not (b.startswith(("#", "|", "- ", "* ", "+ ", "> ", "![", "<", "```")) or re.match(r"^\d+[.)]\s", b))
 
 
 def is_structure(b):
     """table or list — the shapes that let a reader scan instead of read"""
-    return b.startswith(("|", "- ", "* ")) or bool(re.match(r"^\d+[.)]\s", b))
+    return b.startswith(("|", "- ", "* ", "+ ")) or bool(re.match(r"^\d+[.)]\s", b))
 
 
 def is_label_line(b):
@@ -176,7 +189,7 @@ def is_label_line(b):
 
 
 # `- **保留期**：` / `> **结论**：` / `**待拍板：**` are structural keys, not emphasis
-BOLD_LABEL_RE = re.compile(r"(?m)^(\s*(?:[-*]|\d+[.)]|>)?\s*)\*\*[^*\n]{1,18}?[：:]?\*\*[：:]?")
+BOLD_LABEL_RE = re.compile(r"(?m)^(\s*(?:[-*+]|\d+[.)]|>)?\s*)\*\*[^*\n]{1,18}?[：:]?\*\*[：:]?")
 
 
 def split_h2(text):
@@ -286,6 +299,28 @@ def check(md, source_text="", mode="auto"):
         sample = "；".join(nospace(b)[:24] + "…" for b in long_paras[:3])
         warns.append(f"{len(long_paras)} 个段落超过 {BUDGET['para_max']} 字（约 3 行）：按 formatting.md 形状表"
                      f"改成列表、表格或引用块：{sample}")
+    long_quotes = []
+    for b in body_blocks:
+        if not b.startswith(">"):
+            continue
+        q_paras, cur_q = [], []
+        for ln in b.splitlines() + [">"]:
+            inner = re.sub(r"^\s*>\s?", "", ln).strip()
+            if inner:
+                cur_q.append(inner)
+            elif cur_q:
+                q_paras.append(cur_q)
+                cur_q = []
+        for qp in q_paras:
+            if qp[0].startswith(("#", "|", "- ", "* ", "+ ", "![", "<")) or re.match(r"^\d+[.)]\s", qp[0]):
+                continue
+            q_txt = "".join(qp)
+            if CJK.search(q_txt) and visual_nospace_len(q_txt) > 160:
+                long_quotes.append(q_txt)
+    if long_quotes:
+        sample_q = "；".join(nospace(q)[:24] + "…" for q in long_quotes[:2])
+        warns.append(f"{len(long_quotes)} 处引用块单段超过 160 字：引用块只留一句核心结论或提醒，"
+                     f"长解释移回列表或表格（{sample_q}）")
     # walls: runs of plain paragraphs with no table/list/quote between them (headings break a run)
     walls, run = [], []
     for b in body_blocks + ["#"]:
@@ -331,7 +366,7 @@ def check(md, source_text="", mode="auto"):
         warns.append(f"{len(long_bold)} 处整句加粗（超过 {BUDGET['bold_len_max']} 字）：只加粗关键词或数字，"
                      "如“**25 分钟**”而非整句：" + "；".join(nospace(b)[:16] + "…" for b in long_bold[:3]))
     crowded = [b for b in blocks(labels) if not b.startswith("|")
-               for items in [re.split(r"(?m)^\s*(?:[-*]|\d+[.)])\s", b)]
+               for items in [re.split(r"(?m)^\s*(?:[-*+]|\d+[.)])\s", b)]
                if any(len(re.findall(r"\*\*[^*\n]+\*\*", it)) > BUDGET["bold_per_block"] for it in items)]
     if crowded:
         warns.append(f"{len(crowded)} 段/项里加粗超过 {BUDGET['bold_per_block']} 处：一段只突出一个点，"
@@ -342,7 +377,7 @@ def check(md, source_text="", mode="auto"):
     if arrows >= 5 and per1k(arrows) > BUDGET["arrows_per_1k"]:
         warns.append(f"箭头 {arrows} 处（{per1k(arrows)}/千字）：长箭头串说不清流程，超过三步的流程画图或写成有序列表")
     lines = [l for l in text.splitlines() if l.strip() and not l.strip().startswith(("#", "|"))]
-    bullet_share = round(sum(1 for l in lines if re.match(r"^\s*([-*]|\d+[.)])\s", l)) / max(1, len(lines)), 2)
+    bullet_share = round(sum(1 for l in lines if re.match(r"^\s*([-*+]|\d+[.)])\s", l)) / max(1, len(lines)), 2)
     if total > 2000 and bullet_share > BUDGET["bullet_line_share"]:
         warns.append(f"{int(bullet_share * 100)}% 的行是列表且几乎没有引导句：每组列表前用一句话说明它证明了什么")
 
@@ -378,6 +413,8 @@ def check(md, source_text="", mode="auto"):
     })
     ts_vers = sorted(set(re.findall(r"(?:^|(?<![.\d]))\d+\.\d+\.\d+\.\d{8,}\b", main_nourl)))
     sprint_ids = sorted(set(re.findall(r"\b[A-Za-z][A-Za-z0-9_-]*_\d{7,}\b", main_nourl)))
+    source_line_refs = sorted(set(SOURCE_LINE_RE.findall(main_nourl)))
+    labeled_ids = sorted(set(LABELED_ID_RE.findall(main_nourl)))
     local_paths = sorted(set(LOCAL_PATH_RE.findall(main_nourl)))
     exact_bytes = re.findall(r"\b\d{1,3}(?:,\d{3})+\s*B\b", main_nourl)
     id_issues = []
@@ -391,13 +428,18 @@ def check(md, source_text="", mode="auto"):
         id_issues.append(f"机器迭代号 {len(sprint_ids)}个（如 {sprint_ids[0]}）")
     if len(long_ids) >= 4:
         id_issues.append(f"8位以上裸单号 {len(long_ids)}个（如 {'、'.join(long_ids[:3])}）")
+    elif len(labeled_ids) >= 2:
+        id_issues.append(f"带标签裸编号 {len(labeled_ids)}个（如 {'、'.join(labeled_ids[:3])}）")
+    if len(source_line_refs) >= 2:
+        id_issues.append(f"源码行号引用 {len(source_line_refs)}处（如 {source_line_refs[0]}）")
     if local_paths:
         id_issues.append(f"本机或未发布路径 {len(local_paths)}处（如 {local_paths[0]}）")
     if len(exact_bytes) >= 2:
         id_issues.append(f"精确字节数 {len(exact_bytes)}处（改用 KB/MB 量级）")
     machine_id_hits = (
         len(sha40) + len(uuids) + len(ts_vers) + len(sprint_ids)
-        + (len(long_ids) if len(long_ids) >= 4 else 0)
+        + (len(long_ids) if len(long_ids) >= 4 else (len(labeled_ids) if len(labeled_ids) >= 2 else 0))
+        + (len(source_line_refs) if len(source_line_refs) >= 2 else 0)
         + len(local_paths) + (len(exact_bytes) if len(exact_bytes) >= 2 else 0)
     )
     if id_issues:
@@ -407,8 +449,8 @@ def check(md, source_text="", mode="auto"):
     non_code_bt = [t for t in main_inline_codes if NON_CODE_BACKTICK_RE.match(t.strip())]
     if len(non_code_bt) >= 3:
         sample_bt = "、".join(f"`{t}`" for t in list(dict.fromkeys(non_code_bt))[:4])
-        warns.append(f"正文有 {len(non_code_bt)} 处日期、时刻或纯整数误套了反引号（如 {sample_bt}）："
-                     "反引号只包代码、字段与命令，日期和数字用正常文本")
+        warns.append(f"正文有 {len(non_code_bt)} 处日期、时刻、版本号或纯整数误套了反引号（如 {sample_bt}）："
+                     "反引号只包代码、字段与命令，日期、常见版本号和数字用正常文本")
     pills_per_100 = round(len(main_inline_codes) * 100 / max(1, main_cjk), 2)
     if main_cjk >= 800 and len(main_inline_codes) >= 40 and pills_per_100 > 4.5:
         warns.append(f"行内代码灰框过密（{len(main_inline_codes)} 处 / {main_cjk} 汉字，约 {pills_per_100}/百字）："
@@ -455,7 +497,7 @@ def check(md, source_text="", mode="auto"):
                      "改写为明确的技术状态（如“无影响”“不会崩溃”）")
 
     metrics = {"mode": mode, "chars": total, "first_screen_chars": fs_chars, "h2_main": len(main), "appendix_h2": len(appendix),
-               "skim_ratio": skim_ratio, "long_paragraphs": len(long_paras), "h4plus": h4,
+               "skim_ratio": skim_ratio, "long_paragraphs": len(long_paras), "long_quotes": len(long_quotes), "h4plus": h4,
                "prose_walls": len(walls), "unstructured_sections": len(unstructured), "prose_share": prose_share,
                "long_bold": len(long_bold),
                "h2_without_lead": len(leads_bad),

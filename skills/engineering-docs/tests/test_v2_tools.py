@@ -643,6 +643,60 @@ class DocCheckTests(unittest.TestCase):
         self.assertEqual(r["metrics"]["xu_count"], 0)
         self.assertEqual(r["metrics"]["zero_rhetoric_count"], 0)
 
+    def test_plus_lists_are_structured_and_not_prose_walls(self):
+        doc = (
+            "# 模块拆解方案\n\n"
+            "## 背景与目标\n\n"
+            "为收敛网关并发逻辑，本次在核心库新增独立调度服务与只读校验模块。\n\n"
+            "+ **调度模块**：统一在后台串行队列处理本地事件存储读写。\n"
+            "+ **只读入口**：对外暴露同步无弹窗的能力查询接口，供聊天模块调用。\n"
+            "+ **配置约束**：更新系统描述文件键值，保障高版本系统权限申请稳定。\n"
+            "+ **发布边界**：保持纯单语种实现，不开启额外运行时混编开关。\n"
+            "+ **回退控制**：远程开关关闭时立刻降级为不支持，无需紧急发版。\n\n"
+            "## 验证与回退\n\n"
+            "上线前校验产物签名与配置完整，异常时通过远程开关秒级关闭。\n\n"
+            "+ **静态检查**：确认目标仓库无警告编译通过。\n"
+        )
+        r = doc_check.check(doc)
+        self.assertTrue(r["ok"], r["errors"])
+        self.assertEqual(r["warnings"], [])
+        self.assertEqual(r["metrics"]["unstructured_sections"], 0)
+        self.assertEqual(r["metrics"]["long_paragraphs"], 0)
+        self.assertEqual(r["metrics"]["prose_walls"], 0)
+        self.assertGreater(r["metrics"]["bullet_line_share"], 0.4)
+
+    def test_version_backticks_source_lines_labeled_ids_and_long_quotes(self):
+        long_quote = (
+            "> **结论**：端侧统一复用既有调度入口挂载新动作，一期在核心库用单一语言落地权限、"
+            "事件与独立提醒三大能力域，同时服务多前端容器与主对话模块，并提供零弹窗的同步"
+            "只读状态查询方法与能力矩阵；授权被拒后的系统设置跳转继续沿用既有页面路由不重复实现，"
+            "新硬件定时能力本期不做也不预留未上线接口或配置键，待后续评估线上高版本终端占比"
+            "并对齐跨端交互与隐私合规文案方案后再另行立项集成上线。\n\n"
+        )
+        noisy = (
+            "# 网关调度改造方案\n\n"
+            "## 背景与现状\n\n"
+            "参考历史基线（语雀 `980010001`、语雀 `980010002`）与源码声明"
+            "（`Gateway.m` L120、`Core.podspec` 第 25 行），主包从 `iOS 15.0+` 升级到 `1.1.92`，"
+            "并在 `2026-01-15 16:11` 与 `14:26–16:38` 观察版本表现；架构分成 L1 接入层与 L2 服务层。\n\n"
+            + long_quote
+            + "- **结论边界**：所有边界条件先走开关拦截。\n\n"
+            "## 详细设计与验证\n\n"
+            "架构沿用 L1 与 L2 分层，核心服务在后台串行队列执行并在验收阶段验证。\n\n"
+            "> **提示**：先核查线上占比，再评估二期启动窗口。\n\n"
+            "- **回归项**：低版本与高版本真机分别验证一次授权与拒后短路。\n"
+        )
+        r = doc_check.check(noisy)
+        joined = "\n".join(r["warnings"])
+        self.assertGreaterEqual(r["metrics"]["non_code_backticks"], 4)
+        self.assertIn("版本号或纯整数误套了反引号", joined)
+        self.assertIn("源码行号引用", joined)
+        self.assertNotIn("L1", joined)
+        self.assertNotIn("L2", joined)
+        self.assertIn("带标签裸编号", joined)
+        self.assertEqual(r["metrics"]["long_quotes"], 1)
+        self.assertIn("引用块单段超过 160 字", joined)
+
 
 class DiagramCheckTests(unittest.TestCase):
     def write(self, tmp, body, w=960, h=540):
