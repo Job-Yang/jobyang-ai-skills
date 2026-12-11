@@ -8,6 +8,7 @@ from copy import deepcopy
 import hashlib
 import html
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -27,6 +28,123 @@ NATIVE_COLLECTIONS = dict(zip(TYPES, ("components", "nodes", "participants", "no
 RELATIONS = {"architecture": "connections", "workflow": "edges", "sequence": "messages", "dataflow": "flows",
              "lifecycle": "transitions", "erd": "relationships", "class": "relationships"}
 VARIANTS = {"workflow": "workflow-steps", "tree": "tree-hierarchy", "timeline": "timeline-stages", "sequence": "sequence-steps"}
+WORKFLOW_DEFAULT_LEGEND = {
+    "zh": {
+        "frontend": "前端",
+        "backend": "后端",
+        "security": "安全",
+        "messagebus": "消息总线",
+        "database": "数据库",
+        "cloud": "云服务",
+        "external": "外部系统",
+    },
+    "en": {
+        "frontend": "Frontend",
+        "backend": "Backend",
+        "security": "Security",
+        "messagebus": "Message bus",
+        "database": "Database",
+        "cloud": "Cloud",
+        "external": "External",
+    },
+}
+
+
+def _workflow_legend_meta(author_legend, locale):
+    loc = (locale or "zh-CN").strip().lower()
+    lang = "zh" if loc.startswith("zh") else ("en" if loc.startswith("en") else None)
+    if lang is None:
+        return deepcopy(author_legend) if author_legend is not None else None
+    defaults = WORKFLOW_DEFAULT_LEGEND[lang]
+    if author_legend is None:
+        return {"mode": "auto", "entries": {kind: {"label": label} for kind, label in defaults.items()}}
+    if not isinstance(author_legend, dict) or author_legend.get("mode") == "hidden":
+        return deepcopy(author_legend)
+    merged = deepcopy(author_legend)
+    entries = merged.setdefault("entries", {})
+    if not isinstance(entries, dict):
+        return merged
+    for kind, label in defaults.items():
+        existing = entries.get(kind)
+        if existing is None:
+            entries[kind] = {"label": label}
+        elif isinstance(existing, dict) and not existing.get("label"):
+            entries[kind] = {**existing, "label": label}
+    return merged
+
+
+def _archify_text_units(text):
+    return sum(2 if ord(ch) >= 0x1100 else 1 for ch in str(text or ""))
+
+
+def _svg_num(value):
+    if value is None:
+        return None
+    match = re.match(r"\s*(-?[\d.]+)", str(value))
+    return float(match.group(1)) if match else None
+
+
+def _normalize_workflow_legend_svg(root, viewbox_width):
+    for legend_el in root.iter():
+        if legend_el.get("data-legend") is None:
+            continue
+        rows = {}
+        for item in list(legend_el):
+            if item.get("data-legend-semantic-kind") is None or item.get("data-legend-baseline") is None:
+                continue
+            rows.setdefault(item.get("data-legend-baseline"), []).append(item)
+        for row_items in rows.values():
+            parsed = []
+            for item in row_items:
+                text_el = next((ch for ch in item.iter() if ch.tag.split("}")[-1] == "text"), None)
+                rect_el = next((ch for ch in item.iter() if ch.tag.split("}")[-1] == "rect"), None)
+                orig_fs = _svg_num(text_el.get("font-size")) if text_el is not None else None
+                parsed.append((item, text_el, rect_el, orig_fs))
+            if not any(fs is not None and fs < 10.0 for _, _, _, fs in parsed):
+                continue
+            x0 = _svg_num(row_items[0].get("data-legend-x"))
+            if x0 is None and parsed[0][2] is not None:
+                x0 = _svg_num(parsed[0][2].get("x"))
+            if x0 is None:
+                x0 = 20.0
+            right_limit = viewbox_width - 20.0 if viewbox_width > 0 else float("inf")
+
+            def _measure_row(target_fs, gap):
+                widths = []
+                for item, text_el, rect_el, _ in parsed:
+                    label = "".join(text_el.itertext()).strip() if text_el is not None else ""
+                    swatch_w = _svg_num(rect_el.get("width")) if rect_el is not None else None
+                    if swatch_w is None:
+                        swatch_w = 14.0
+                    allowance = 21.0 if item.get("data-legend-kind") is not None else 0.0
+                    text_w = max(target_fs, _archify_text_units(label) * target_fs * 0.62)
+                    item_w = math.ceil(swatch_w + 8.0 + text_w + allowance)
+                    widths.append((swatch_w, item_w))
+                total_w = sum(w for _, w in widths) + gap * max(0, len(widths) - 1)
+                return widths, total_w
+
+            chosen = None
+            for target_fs, gap in ((10.0, 12.0), (10.0, 8.0), (9.5, 10.0), (9.5, 8.0), (9.0, 8.0), (8.5, 8.0)):
+                widths, total_w = _measure_row(target_fs, gap)
+                if x0 + total_w <= right_limit:
+                    chosen = (target_fs, gap, widths)
+                    break
+            if chosen is None:
+                target_fs, gap = 8.5, 8.0
+                widths, _ = _measure_row(target_fs, gap)
+            else:
+                target_fs, gap, widths = chosen
+
+            cursor = x0
+            for (item, text_el, rect_el, _), (swatch_w, item_w) in zip(parsed, widths):
+                item.set("data-legend-x", f"{cursor:g}")
+                item.set("data-legend-width", f"{item_w:g}")
+                if rect_el is not None:
+                    rect_el.set("x", f"{cursor:g}")
+                if text_el is not None:
+                    text_el.set("x", f"{cursor + swatch_w + 8.0:g}")
+                    text_el.set("font-size", f"{target_fs:g}")
+                cursor += item_w + gap
 
 
 class DiagramError(BridgeError):
@@ -317,6 +435,9 @@ def _adapt_svg(scene, text):
                   'bindings': [], 'overrides': [], 'unmapped': []}
     parent = {child: el for el in root.iter() for child in el}
     viewbox = root.get('viewBox', '').split()
+    viewbox_width = float(viewbox[2]) if len(viewbox) == 4 else 0.0
+    if scene.get('type') == 'workflow':
+        _normalize_workflow_legend_svg(root, viewbox_width)
     outline_scale = float(viewbox[2]) / tokens['layout']['document_width'] if len(viewbox) == 4 else 1
     boundary_rects = [el for el in root.iter() if el.tag.split('}')[-1] == 'rect' and 'c-security-group' in el.get('class', '').split()]
     outer_boundaries = set()
@@ -647,6 +768,10 @@ def render(input_value, output, *, formats=None, theme="light", overwrite=False,
         elif entry["component"] == "typed":
             native = {"diagram_type": entry["type"], "schema_version": 2 if entry["type"] == "workflow" else 1,
                       **deepcopy(source["payload"]), "meta": {**source["meta"], "output": source["meta"].get("output", "component.html"), "locale": source["meta"].get("locale", "zh-CN")}}
+            if entry["type"] == "workflow":
+                workflow_legend = _workflow_legend_meta(source["meta"].get("legend"), native["meta"]["locale"])
+                if workflow_legend is not None:
+                    native["meta"]["legend"] = workflow_legend
             # Shared display-only metadata/appearance lives in the unified
             # source/scene, not in the pinned compiler's strict graph Schema.
             for key in ("note", "id", "name"):

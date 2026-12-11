@@ -15,11 +15,12 @@ check_linkage.py — 图文咬合对账器（零三方依赖）。
   bridge: 过渡句（1~2 句，必须含"下图/如图"之类指图词，且点出图里的具体东西）
   caption: 图注（建议有，且与图、正文用词一致）
   allow_new: 允许图/过渡句新引入、但你确认要同步加进正文的词（默认空）
-  figure: {"kind":"renderer","spec":{…渲染器 JSON…}}
-        | {"kind":"t2i","prompt":"…含引号图上文字的提示词…"}
-        | {"kind":"cover","prompt":...}
+  force_t2i: true 表示用户显式要求走文生图，跳过 E8 结构图拦截
+  allow_dense_text: true 表示放宽 E7 少字密度拦截
+  figure: {"kind":"t2i","style":"editorial","title":"…","labels":["…","…"],"prompt":"…"}
+        | {"kind":"cover","style":"narrative","title":"…","labels":[...],"prompt":"…"}
 
-退出码：0 无必改（可有待确认 WARN）；1 有必改 ERROR；2 用法/读文件错。
+退出码：0 无必改（E7/E8 均通过，可有待确认 WARN）；1 有必改 ERROR；2 用法/读文件错。
 用法：
   python3 check_linkage.py figure.json
   python3 check_linkage.py figure.json --json
@@ -39,6 +40,14 @@ CN_NUM = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
 # 纯装饰/导航，不参与对账
 SKIP_SEG = {"", "vs", "v.s", "+", "→", "←", "↑", "↓", "-", "—", "·", "|", "/",
             "✅", "❌", "⚠", "×", "vs.", "a", "b", "c"}
+MAX_T2I_LABELS = 6
+MAX_T2I_CHARS = 90
+STRUCTURAL_DIAGRAM_PAT = re.compile(
+    r"流程图|分支流转|分支图|决策树|泳道图|时序图|状态机|分层架构|架构图|拓扑对比|数据流图|"
+    r"er\s*图|flowchart|sequence\s+diagram|architecture\s+diagram|swimlane|state\s+machine",
+    re.IGNORECASE,
+)
+ARROW_PAT = re.compile(r"-->|->|→|⟶")
 
 
 def norm(s: str) -> str:
@@ -120,72 +129,35 @@ def seg_scores(seg: str, faith_bg: set, faith_chars: set):
     return round(cov, 2), round(hit, 2), len(cc)
 
 
-# ---- 从渲染器 spec / t2i prompt 抽出"图上声明" --------------------------------
+# ---- 从图包抽出"图上声明" ---------------------------------------------------
 def extract_figure_text(fig: dict):
     """返回 [(路径, 图上文字, 是否命名性严格)]"""
-    kind = (fig or {}).get("kind", "renderer")
-    if kind in ("t2i", "cover"):
+    fig = fig or {}
+    items = []
+    if fig.get("title"):
+        items.append(("title", fig["title"], True))
+    labels = fig.get("labels")
+    has_title = bool(fig.get("title"))
+    if isinstance(labels, list):
+        for i, item in enumerate(labels):
+            if isinstance(item, dict):
+                txt = str(item.get("text", "") or "")
+                strict = bool(item.get("strict", not has_title and i == 0))
+            else:
+                txt = str(item or "")
+                strict = (not has_title) and (i == 0)
+            if txt.strip():
+                items.append((f"标签{i+1}", txt, strict))
+    if not items or not isinstance(labels, list) or not labels:
         prompt = fig.get("prompt", "")
         quoted = re.findall(r"[“\"「『]([^”\"」』]{1,40})[”\"」』]", prompt)
-        out = []
         for i, q in enumerate(quoted):
-            out.append((f"图上文字{i+1}", q, i == 0))
-        if not out:
-            out.append(("图上文字", "", False))  # 空占位，后面跳过
-        return out
-    spec = fig.get("spec", {})
-    items = []
-    if spec.get("kicker"):
-        items.append(("kicker", spec["kicker"], True))
-    if spec.get("title"):
-        items.append(("title", spec["title"], True))
-    if spec.get("subtitle"):
-        items.append(("subtitle", spec["subtitle"], False))
-    d = spec.get("data", {})
-    lay = spec.get("layout")
-    if lay == "pipeline":
-        for i, st in enumerate(d.get("steps", [])):
-            items.append((f"步骤{i+1}标题", st.get("title", ""), True))
-            items.append((f"步骤{i+1}说明", st.get("desc", ""), False))
-        for sp in d.get("span_labels", []):
-            items.append(("阶段括号", sp.get("label", ""), True))
-    elif lay == "columns":
-        for i, c in enumerate(d.get("columns", [])):
-            items.append((f"第{i+1}栏标题", c.get("title", ""), True))
-            items.append((f"第{i+1}栏副题", c.get("subtitle", ""), False))
-            items.append((f"第{i+1}栏场景", c.get("scene", ""), False))
-            for j, b in enumerate(c.get("bullets", [])):
-                items.append((f"第{i+1}栏要点{j+1}", b, False))
-        for node in d.get("chain", []):
-            items.append(("底部演进", node, True))
-    elif lay == "two_stage":
-        for i, st in enumerate(d.get("stages", [])):
-            items.append((f"阶段{i+1}标题", st.get("title", ""), True))
-            items.append((f"阶段{i+1}副题", st.get("subtitle", ""), False))
-            for r_ in st.get("rows", []):
-                items.append((f"阶段{i+1}属性值", r_.get("v", ""), False))
-    elif lay == "compare":
-        for i, c in enumerate(d.get("columns", [])):
-            items.append((f"列标题{i+1}", c, True))
-        for i, row in enumerate(d.get("rows", [])):
-            items.append((f"行{i+1}维度", row.get("label", ""), True))
-            for j, v in enumerate(row.get("values", [])):
-                txt = v.get("text", "") if isinstance(v, dict) else str(v)
-                items.append((f"单元格{i+1}-{j+1}", txt, False))
-    elif lay == "radial":
-        items.append(("中心", d.get("center", ""), True))
-        for i, n in enumerate(d.get("nodes", [])):
-            items.append((f"要点{i+1}", n, True))
-    elif lay == "metaphor":
-        items.append(("核心判断", d.get("point", ""), False))
-        items.append(("补充", d.get("note", ""), False))
-        for key in ("left_big", "right_small"):
-            if d.get(key):
-                items.append((key, d[key], True))
-        for key in ("left_big_sub", "right_small_sub", "gap_label"):
-            if d.get(key):
-                items.append((key, d[key], False))
-    return [(p, t, s) for p, t, s in items if str(t).strip()]
+            if q.strip():
+                items.append((f"图上文字{i+1}", q, (not has_title) and (i == 0)))
+    items = [(p, t, s) for p, t, s in items if str(t).strip()]
+    if not items:
+        items.append(("图上文字", "", False))
+    return items
 
 
 def evaluate(pkg: dict):
@@ -221,6 +193,47 @@ def evaluate(pkg: dict):
     joint_bg = cjk_bigrams(joint)
     fig = pkg.get("figure", {})
     fig_items = extract_figure_text(fig)
+
+    # 0) 事前防塞流程图与少字密度门禁（避免文生图硬扛密集文字或严谨结构图）
+    if not pkg.get("allow_dense_text"):
+        label_items = [(p, t) for p, t, _ in fig_items if p != "title" and str(t).strip()]
+        total_text_chars = sum(
+            len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", str(t)))
+            for _, t, _ in fig_items
+            if str(t).strip()
+        )
+        if len(label_items) > MAX_T2I_LABELS:
+            err(
+                "E7",
+                "figure.labels",
+                f"{len(label_items)} 处标签",
+                f"文生图标签超过 {MAX_T2I_LABELS} 处上限，小字极易发糊变形；请精简为 ≤ {MAX_T2I_LABELS} 处大字短标签，或转交 engineering-docs 用 diagram_kit 渲染",
+            )
+        elif total_text_chars > MAX_T2I_CHARS:
+            err(
+                "E7",
+                "figure",
+                f"合计 {total_text_chars} 字",
+                f"文生图上屏总字数超过 {MAX_T2I_CHARS} 字上限，画面易挤糊；请压短文字或转交 engineering-docs 用 diagram_kit 渲染",
+            )
+
+    if not pkg.get("force_t2i"):
+        raw_labels = fig.get("labels") if isinstance(fig.get("labels"), list) else []
+        label_texts = [
+            str(x.get("text", "") if isinstance(x, dict) else x)
+            for x in raw_labels
+        ]
+        probe_parts = [str(fig.get("title") or ""), *label_texts, str(fig.get("prompt") or "")]
+        kw_match = STRUCTURAL_DIAGRAM_PAT.search("\n".join(probe_parts))
+        arrow_count = sum(len(ARROW_PAT.findall(str(t))) for _, t, _ in fig_items)
+        if kw_match or arrow_count >= 2:
+            hit_desc = kw_match.group(0) if kw_match else f"{arrow_count} 处流转箭头"
+            err(
+                "E8",
+                "figure",
+                hit_desc,
+                "检测到严谨流程图/分支/架构图特征，按双轨分流规则应直接转交 engineering-docs 的 diagram_kit 绘制；若用户显式要求用文生图绘制再设 force_t2i=true",
+            )
 
     # 1) 图上每段文字对账（出处只认原文）
     for path, text, strict in fig_items:
@@ -307,8 +320,7 @@ def evaluate(pkg: dict):
 def render(pkg: dict, E, W, checks):
     lines = []
     fig = pkg.get("figure", {})
-    head = (fig.get("spec", {}).get("title") if fig.get("kind", "renderer") == "renderer"
-            else ("封面" if pkg.get("cover") else "文生图"))
+    head = fig.get("title") or ("封面" if pkg.get("cover") else "信息图")
     lines.append(f"图文咬合检查 · {head} · 模式={pkg.get('mode','supplement')}"
                  f" · 锚定正文 {len(pkg.get('source_text',''))} 字")
     lines.append("— 图内对账 —")

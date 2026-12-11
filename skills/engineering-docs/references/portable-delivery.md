@@ -19,7 +19,7 @@
 
 | 需要的能力 | 缺什么 | 动作 |
 | --- | --- | --- |
-| 统一绘图交付 | Node.js 18+、独立Playwright＋匹配Chromium | 组件随包；复用本机依赖，缺能力拒绝，不安装／升级Node或Archify |
+| 统一绘图交付 | Node.js 18+、Playwright＋Chromium（自动发现 .deps/playwright、~/.cache/engineering-docs/playwright、~/.npm/_npx 与系统 Chrome 回退） | 组件随包；复用本机依赖，缺能力拒绝，不静默安装／升级Node或Archify |
 | 历史SVG生成与通用检查 | 无（纯 Python 标准库） | 直接运行旧图源 |
 | 数据图表（定量模板、九种统计图示例） | matplotlib、numpy | 脚本已接 `scripts/bootstrap.py`：优先复用已有环境或 `.deps/`，获准并设置 `ENGINEERING_DOCS_ALLOW_PIP=1` 时按 `pip install --target` 隔离安装到 `.deps/`，默认不静默联网安装 |
 | 旧SVG的PNG预览 | rsvg-convert 或 Node | 旧 `diagram_check --png` 按现有转换链运行 |

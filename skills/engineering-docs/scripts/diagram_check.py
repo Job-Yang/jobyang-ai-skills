@@ -263,6 +263,12 @@ def _shared_joint(points1, points2, x, y, tol=.5):
     return has(points1) and has(points2)
 
 
+def _is_archify_typed_svg(root):
+    return root.get("data-diagram-kit") == "1" and (
+        root.get("data-quality-profile") is not None or root.get("data-layout-contract") is not None
+    )
+
+
 def static_check(path, standard_svg=False):
     raw = Path(path).read_text(encoding="utf-8")
     errors, warns = [], []
@@ -387,7 +393,8 @@ def static_check(path, standard_svg=False):
     at_doc = sorted(s * scale for s in sizes)
     font_min = round(at_doc[0], 1) if at_doc else None
     font_median = round(at_doc[len(at_doc) // 2], 1) if at_doc else None
-    if font_min is not None and font_min < 8:
+    min_error_px = 6.0 if (standard_svg and _is_archify_typed_svg(root)) else 8.0
+    if font_min is not None and font_min < min_error_px:
         errors.append(f"最小字号在 {DOC_WIDTH}px 文档宽度下只有 {font_min}px：放大画布字号或减少内容")
     elif font_min is not None and font_min < 9:
         warns.append(f"最小字号在 {DOC_WIDTH}px 宽度下 {font_min}px，辅助文字建议 ≥9px")

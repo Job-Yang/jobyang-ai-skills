@@ -1,6 +1,6 @@
 ---
 name: engineering-docs
-description: "写、改、评审研发技术文档（技术方案、系统设计、RFC、ADR、重构迁移），主次分明、逻辑严密；并用 diagram_kit 统一画工程图，不手写 mermaid。触发：「帮我写个技术方案」「把架构图重画一下」「评审下 RFC」。不适用：纯润色、教程、API 手册、非技术文档、产品原型（style-compass）。"
+description: "写、改、评审研发技术文档（技术方案、系统设计、RFC、ADR、重构迁移），主次分明；并用 diagram_kit 统一画一切严谨工程图与流程图（架构、分支流程、泳道、时序、状态、拓扑对比），不手写 mermaid。触发：「写技术方案」「画架构图/流程图」「重画工程图」「评审 RFC」。不适用：纯润色、封面与概念插画（content-infographic）、产品原型（style-compass）。"
 license: MIT
 ---
 
@@ -14,7 +14,7 @@ license: MIT
 
 归属优先级：1. 工程结构/流程/泳道/时序/状态/数据流/ER/部署/排期/看板/全景脑图/飞轮 → **本技能**组织事实，由 `scripts/diagram_kit.py render` 选注册实现并出回执；2. 定制统计散点图 → 通用可视化（ECharts 等）；3. 飞书画板等平台 → 仅作**发布适配器**。
 
-**他技能只借图、不抢正文**：`feynman-explainer`、`writing-craft` 与分析复盘稿需画 `architecture-blueprint`／`dashboard`／`panorama-mindmap`／`flywheel` 时，可直接调 `scripts/diagram_kit.py render`（可选 `"preset": "insight"`）独立出图；正文归原技能，**不强制套用 RFC 的 `doc_check.py` 校验**。需要一页式讲解或速读页时，可用 Explainer 联动图表。
+**他技能只借图、不抢正文**：`feynman-explainer`、`writing-craft` 与分析复盘稿需画**严谨流程图、分支决策、分层架构、系统拓扑对比**或 `architecture-blueprint`／`dashboard`／`panorama-mindmap`／`flywheel` 时，直接调 `scripts/diagram_kit.py render`（或 Python `Diagram.deliver()`）独立出 2x 矢量图；正文归原技能，**不强制套用 RFC 的 `doc_check.py` 校验**，既保证全篇字体锐利、箭头严密，又天然保持同文多图风格一致。需要一页式讲解或速读页时，可用 Explainer 联动图表。
 
 ## 绘图边界：内容归本技能，绘制归后端，平台只发布
 
@@ -94,14 +94,14 @@ license: MIT
 3. **建立工程判断**：现状事实、问题、目标约束、候选、决定与代价、落地设计、风险、验证发布回退、未决问题。这是检查顺序不是目录。完整模型见 `references/decision-model.md`。
 4. **搭自然推演骨架**：先列出无编号短标题大纲（团队模板对齐一级骨架），摸底和选型留出「事实 → 对比 → 结论」顺序；不提前剧透拍板图；不写对话来源、个人信息、编造默认值（参考值标「参考建议，待评审确认」）或「输入未指定」；待拍板与 TODO 默认置底（RFC 模式才置顶）。
 5. **填实详细设计**：在正文直接写全协议、配置、核心改造与边界处理，确保正文不打开附录即可评审与施工；若输入草稿只有核心骨架，主动补齐关键的容错、并发与资源生命周期处理，不原样照抄草稿交差。可用 `python3 scripts/doc_check.py doc.md --source <材料>` 核对段落墙与套话。
-6. **设计必要的图**：仅在确需图示讲清结构、时序或状态时（见 `references/diagram-guidance.md`），以 `meta＋payload` 调 `diagram_kit render` 出图并核对；不手写 mermaid 或临时 SVG 脚本，已有 `.py` API 用 `to_input()`/`deliver()`。轻量改动或无渲染环境时可用纯文字示意占位，**严禁伪造未生成的本地图片死链，也禁止退回 `content-infographic` 充当工程架构或流程图**；渲染与降级链见 `references/portable-delivery.md`。
+6. **设计必要的图**：仅在确需图示讲清结构、时序或状态时（见 `references/diagram-guidance.md`），以 `meta＋payload` 调 `diagram_kit render` 出图并核对；不手写 mermaid 或临时 SVG 脚本，已有 `.py` API 用 `to_input()`/`deliver()`。轻量改动或无渲染环境时可用纯文字示意占位，**严禁伪造未生成的本地图片死链，评审施工图也不得退回 `content-infographic` 位图顶替可编辑工程图**；渲染与降级链见 `references/portable-delivery.md`。
 7. **检查与交付**：过 `doc_check.py` 检查结构与降噪；长方案或待发布成稿默认过 `haohao-shuohua` 洗去 AI 味、工程公文腔与多余括号/坐标（只改语言与降噪，**不把表、列表、引用块改回段落，不把 H2 短词改论点句**，不附修改报告，改后复跑 `doc_check.py`）。高风险方案做独立读者测试，走 `references/quality-gates.md` 与 `references/human-reading.md`；先交付平台通用源与静态图，再发布（发布到某个平台只是可选的最后一步，平台只承载成文，缺权不阻塞并写明阻塞项）。
 
 复杂流程读 `references/process-modeling.md`，数据图读 `references/data-charts.md`，图型内容要求读 `references/diagram-guidance.md`，团队模板读 `references/template-adaptation.md`。
 
 ## 依赖原则：核心零依赖，可选自动补
 
-- Python内存API／SVG兼容save仍只靠标准库；统一交付需要Node.js 18+及独立Playwright＋匹配Chromium。编译器随包固定版本，不安装／升级Node或Archify，缺依赖明确拒绝。
+- Python内存API／SVG兼容save仍只靠标准库；统一交付需要Node.js 18+及独立Playwright＋匹配Chromium（优先自动探测全局、`.deps/playwright`、`~/.cache/engineering-docs/playwright` 或复用系统Chrome）。编译器随包固定版本，不安装／升级Node或Archify，缺依赖明确拒绝。
 - 定量图需要matplotlib／numpy，先查已有依赖；仅在获准时通过 `bootstrap.py` 隔离到 `.deps`。`ENGINEERING_DOCS_DEPS_DIR` 可指定本次数据目录，不动系统环境。
 - 平台SVG固化light／dark／plain，解析CSS变量与继承样式，PNG使用同一清理过的SVG。HTML交互不进入静态图；目标平台原生导入／连线绑定另按实际环境验证。
 
@@ -123,7 +123,7 @@ license: MIT
 
 不用：纯润色、教程、API 手册、未形成工程决定的调研、技术观点文章和非技术文档不用；面向读者的技术分享文/talk/slides 与观点/长评（不形成评审决策）走 `writing-craft`，本技能只接需要评审/拍板的方案与配套架构图。
 
-与 `content-infographic`（缺失可跳过）的分工：本技能出**严谨结构图**（可编辑可评审）；`content-infographic` 出**直观记忆图**（步骤链/对比/比喻）。同一机制可成对不互替。
+与 `content-infographic`（缺失可跳过）的分工：本技能出**一切严谨结构图与流程图**（架构分层、分支流程、跨系统拓扑对比、多泳道/时序/状态机/ER，2x 矢量锐利、同文风格统一且保留可编辑源）；`content-infographic` 出**高自由度文生图插画与封面**（场景隐喻、概念张力与少字视觉钩子）。同一篇文章按单张图精确分流，绝不把流程图或架构框交给文生图硬画。
 
 与 `style-compass` 分工：交互式产品界面原型与视觉系统走 `style-compass`；本技能专注工程评审方案、严谨工程图与速读页。
 

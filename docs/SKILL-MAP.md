@@ -64,7 +64,7 @@
 | ✅ writing-craft | 表达层三合一写作入口：按分支单读产出分享/复盘/talk/slides（`sharing`）、口语直球观点与 ≤120 字手记（`opinion`）或汤山长评（`tangshan`） | 任意环境写表达型文章与演讲分镜 |
 | ✅ sansi-erhouxing | 中大型文档结构级改稿前先读全文骨架（局部微改直通） | 防止补丁式改稿且不卡轻任务 |
 | ✅ haohao-eval | 用盲评/召回评测中文改稿质量 | 独立评测台，支撑 haohao 迭代 |
-| ✅ content-infographic | 把文章关键道理做成「图自己讲清一件事」的信息图与封面 | 零依赖渲染器出高清 SVG/PNG |
+| ✅ content-infographic | 把文章封面、抽象概念隐喻与少字视觉钩子做成与正文咬合的高表现力插画 | 高配 2K 接口/MCP（缺额降级）＞宿主内置＋严禁叠改＋双脚本质检 |
 
 ### 组 5 · 个人情报、档案与媒体工具 (`personal-tools`)
 

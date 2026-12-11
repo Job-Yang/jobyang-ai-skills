@@ -55,7 +55,7 @@ This repository is not a prompt cheat sheet. Each Skill should be a compact piec
 | [haohao-eval](./skills/haohao-eval/) | Evaluates Chinese rewrites with blind judging, daily failure recall, candidate gates, release monitoring, and automatic rollback. |
 | [feynman-explainer](./skills/feynman-explainer/) | Uses the Feynman technique to truly explain hard things: one reasoning chain, derived step by step, so non-experts actually get it. |
 | [sansi-erhouxing](./skills/sansi-erhouxing/) | Think before you edit: read the whole skeleton of an existing document before changing it, instead of patching one paragraph at a time. |
-| [content-infographic](./skills/content-infographic/) | Content Infographic: turns key article concepts into clear visual infographics and covers anchored tightly to the prose. |
+| [content-infographic](./skills/content-infographic/) | Content Infographic: high-freedom T2I covers, conceptual metaphors & sparse-label visual hooks tightly locked to prose (rigorous flowcharts & architectures go to `engineering-docs`). |
 
 ### 5. Personal Intelligence, Context & Media (`personal-tools`)
 

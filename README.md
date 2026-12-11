@@ -55,7 +55,7 @@ AI 时代最容易被低估的，是那些能反复起作用的工作方式。�
 | [haohao-eval](./skills/haohao-eval/) | 好好说话评测台：盲评中文改稿，按真实 BadCase 做每日召回、候选门禁、发布监控与自动回滚。 |
 | [feynman-explainer](./skills/feynman-explainer/) | 用费曼技巧把复杂的东西讲透：一条逻辑链层层推导，让外行也能真正理解。 |
 | [sansi-erhouxing](./skills/sansi-erhouxing/) | 三思而后行：改任何成形文档前先通读全文骨架，别只盯一段、别补丁摞补丁。 |
-| [content-infographic](./skills/content-infographic/) | 内容信息图：用零依赖渲染器或文生图把文章关键机制画成直观且与正文咬合的信息图与封面。 |
+| [content-infographic](./skills/content-infographic/) | 内容信息图：用高自由度文生图把文章封面、抽象概念隐喻与少字视觉钩子画成和正文咬合且同文风格一致的配图（严谨流程图与架构交 `engineering-docs`）。 |
 
 ### 5. 个人情报、档案与媒体工具（`personal-tools`）
 

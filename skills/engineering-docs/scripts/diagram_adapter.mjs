@@ -12,26 +12,59 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const [inputPath, outputDir] = process.argv.slice(2);
 const safe = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('&', '\\u0026').replaceAll('>', '\\u003e');
 const scriptData = (name, value) => `<script id="diagram-kit-${name}" type="application/json">${safe(value)}</script>`;
+function resolveChromiumExecutable(p) {
+  if (!p || !p.chromium) return null;
+  try {
+    const bundled = p.chromium.executablePath();
+    if (bundled && fs.existsSync(bundled)) return { executable: bundled, label: 'playwright/chromium' };
+  } catch {}
+  const fallbacks = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ];
+  for (const candidate of fallbacks) {
+    if (fs.existsSync(candidate)) return { executable: candidate, label: 'playwright/system-chrome' };
+  }
+  return null;
+}
+
 function playwrightModule() {
   if (process.env.PLAYWRIGHT_MODULE) return require(process.env.PLAYWRIGHT_MODULE);
-  try { const p=require('playwright'); if(fs.existsSync(p.chromium.executablePath())) return p; } catch {}
   const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
-  const cache = home ? path.join(home, '.npm', '_npx') : '';
-  if (cache && fs.existsSync(cache)) {
-    for (const dir of fs.readdirSync(cache).sort()) {
-      const module = path.join(cache, dir, 'node_modules', 'playwright');
-      if (fs.existsSync(path.join(module, 'package.json'))) {
-        const p=require(module);
-        if(fs.existsSync(p.chromium.executablePath())) return p;
+  const candidates = [];
+  try {
+    candidates.push(require('playwright'));
+  } catch {}
+  const directDirs = [
+    path.join(root, '.deps', 'playwright', 'node_modules', 'playwright'),
+    home ? path.join(home, '.cache', 'engineering-docs', 'playwright', 'node_modules', 'playwright') : '',
+  ].filter(Boolean);
+  for (const dir of directDirs) {
+    if (fs.existsSync(path.join(dir, 'package.json'))) {
+      try { candidates.push(require(dir)); } catch {}
+    }
+  }
+  const npxCache = home ? path.join(home, '.npm', '_npx') : '';
+  if (npxCache && fs.existsSync(npxCache)) {
+    for (const dir of fs.readdirSync(npxCache).sort()) {
+      const modulePath = path.join(npxCache, dir, 'node_modules', 'playwright');
+      if (fs.existsSync(path.join(modulePath, 'package.json'))) {
+        try { candidates.push(require(modulePath)); } catch {}
       }
     }
+  }
+  for (const p of candidates) {
+    if (resolveChromiumExecutable(p)) return p;
   }
   throw new Error('缺少Playwright＋匹配Chromium；不自动安装浏览器。可设置PLAYWRIGHT_MODULE。');
 }
 if(inputPath==='--preflight') {
-  const p=playwrightModule(); const executable=p.chromium.executablePath();
-  if(!fs.existsSync(executable)) throw new Error('Playwright的匹配Chromium缺失；不安装或升级。');
-  console.log(JSON.stringify({ok:true,executable,node:process.version}));process.exit(0);
+  const p=playwrightModule(); const browserInfo=resolveChromiumExecutable(p);
+  if(!browserInfo) throw new Error('Playwright的匹配Chromium缺失；不安装或升级。');
+  console.log(JSON.stringify({ok:true,executable:browserInfo.executable,browser:browserInfo.label,node:process.version}));process.exit(0);
 }
 const input = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
 const { source, scene, tokens, theme, formats } = input;
@@ -187,8 +220,10 @@ function assemble() {
   html = html.replace('</body>', `${scriptData('source',source)}${scriptData('scene',scene)}${scriptData('components',input.components)}${scriptData('supplemental-link',{href:input.supplementalHref||null})}<script>${adapterRuntime}</script></body>`);
   return html;
 }
-const { chromium } = playwrightModule();
-const browser = await chromium.launch({headless:true,executablePath:chromium.executablePath()});
+const playwrightPkg = playwrightModule();
+const browserInfo = resolveChromiumExecutable(playwrightPkg);
+if (!browserInfo) throw new Error('Playwright的匹配Chromium缺失；不安装或升级。');
+const browser = await playwrightPkg.chromium.launch({headless:true,executablePath:browserInfo.executable});
 const page = await browser.newPage({viewport:{width:1100,height:900},locale:'zh-CN',colorScheme:'light'});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
@@ -249,5 +284,5 @@ try {
     await raster.close();
   }
   if(errors.length) throw new Error('Viewer errors: '+errors.join('; '));
-  console.log(JSON.stringify({ok:true,observations,export:{canonicalStateClean:exported.canonicalStateClean,theme,width:exported.width,height:exported.height},browser:'playwright/chromium',independent_visual_review:false}));
+  console.log(JSON.stringify({ok:true,observations,export:{canonicalStateClean:exported.canonicalStateClean,theme,width:exported.width,height:exported.height},browser:browserInfo.label,independent_visual_review:false}));
 } finally {await browser.close();}

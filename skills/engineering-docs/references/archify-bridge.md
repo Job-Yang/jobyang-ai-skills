@@ -19,6 +19,7 @@
 ```
 
 - `meta.title`必需；subtitle／note缺省保持缺省，locale默认zh-CN。不要为模板检查补造文案。
+- `workflow` 默认走 `schema_version: 2` 并提供中性工程图例标签（如前端／后端／安全），如需自定义或隐藏图例可通过 `meta.legend` 指定。
 - payload仍遵守对应图型Schema，不把时序、状态、实体等压成通用卡片。
 - 已有typedJSON或layoutJSON可直接导入，转换仅改变外壳，字段与条件原样保留；混合Schema拒绝。同名不同Schema见 `diagram-capabilities.md`。
 - 自由图由已审阅Python内存API `d.to_input()`得到统一JSON；`d.deliver()`与CLI进入相同链路。未知 `.py` 文件不自动执行，也不从SVG反推完整作者源。

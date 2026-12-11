@@ -158,6 +158,35 @@ class TechnicalWritingRoutingTests(unittest.TestCase):
                 row = next(line for line in scope.splitlines() if token in line)
                 self.assertIn(expected, row)
 
+    def test_drawing_dual_track_routing_contract(self):
+        infographic = skill_md("content-infographic")
+        self.assertNotIn("render_infographic.py", infographic)
+        self.assertIn("Tier A", infographic)
+        self.assertIn("严禁对含文字的图做多轮图生图叠改", infographic)
+        self.assertIn("diagram_kit", infographic)
+        self.assertIn("check_image.py", infographic)
+        self.assertIn("ImagePaths", infographic)
+
+        backends_ref = ref_md("content-infographic", "backends.md")
+        linkage_ref = ref_md("content-infographic", "linkage.md")
+        ferry_ref = ref_md("content-infographic", "ferry-codex.md")
+        self.assertNotIn("清晰箭头拓扑", backends_ref)
+        self.assertNotIn("超级单体底座", linkage_ref)
+        self.assertNotIn("render_infographic", linkage_ref)
+        self.assertNotIn("不因标签较多而静默改用", ferry_ref)
+
+        self.assertIn("diagram_kit", self.engdocs)
+        self.assertIn("严谨流程图", self.engdocs)
+        self.assertIn("分层架构", self.engdocs)
+
+        self.assertIn("默认在成稿阶段规划并产出", self.writing)
+        self.assertIn("content-infographic", self.writing)
+        self.assertIn("diagram_kit render", self.writing)
+
+        self.assertIn("长文默认随稿配图", self.feynman)
+        self.assertIn("content-infographic", self.feynman)
+        self.assertIn("diagram_kit render", self.feynman)
+
 
 if __name__ == "__main__":
     unittest.main()

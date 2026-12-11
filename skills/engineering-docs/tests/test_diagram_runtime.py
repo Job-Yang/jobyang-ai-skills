@@ -11,6 +11,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from diagram_kit import Diagram
+import diagram_check
 import diagram_runtime as R
 from diagram_scene import validate, check_svg
 from visual_theme import export_tokens
@@ -244,6 +245,64 @@ class DeliveryTests(unittest.TestCase):
                 self.assertEqual(saved['meta'],{'title':'仅有标题'})
                 scene=json.loads(Path(result['artifacts']['scene']['path']).read_text())
                 self.assertEqual(scene['meta'],saved['meta'])
+
+    def test_workflow_default_legend_is_neutral_readable_and_preserves_author_meta(self):
+        base_payload = {
+            'schema_version': 2,
+            'lanes': [{'id': 'app', 'label': '应用层'}],
+            'nodes': [
+                {'id': 'ui', 'lane': 'app', 'col': 0, 'type': 'frontend', 'label': '入口'},
+                {'id': 'svc', 'lane': 'app', 'col': 1, 'type': 'backend', 'label': '鉴权服务', 'sublabel': '校验令牌'},
+                {'id': 'guard', 'lane': 'app', 'col': 2, 'type': 'security', 'label': '风控闸门'},
+            ],
+            'edges': [
+                {'from': 'ui', 'to': 'svc', 'label': '请求'},
+                {'from': 'svc', 'to': 'guard', 'variant': 'security'},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            source = {'version': 1, 'type': 'workflow', 'meta': {'title': '中性图例验证'}, 'payload': deepcopy(base_payload)}
+            frozen = deepcopy(source)
+            result = R.render(source, td_path / 'default.html', formats=['svg'])
+            self.assertEqual(source, frozen)
+            saved_source = json.loads(Path(result['artifacts']['source']['path']).read_text())
+            self.assertEqual(saved_source['meta'], {'title': '中性图例验证'})
+            self.assertEqual(result['checks']['typed_output']['exit_code'], 0)
+            svg_path = Path(result['artifacts']['svg']['path'])
+            svg_text = svg_path.read_text()
+            self.assertNotIn('Agent 逻辑', svg_text)
+            for label in ('前端', '后端', '安全'):
+                self.assertIn(label, svg_text)
+            root = ET.fromstring(svg_text)
+            legend = next(el for el in root.iter() if el.get('data-legend') is not None)
+            item_sizes = [
+                diagram_check.num(t.get('font-size'))
+                for item in legend
+                if item.get('data-legend-semantic-kind') is not None
+                for t in item.iter()
+                if t.tag.split('}')[-1] == 'text'
+            ]
+            self.assertTrue(item_sizes)
+            self.assertTrue(all(fs is not None and fs >= 10.0 for fs in item_sizes), item_sizes)
+            chk = diagram_check.static_check(svg_path, standard_svg=True)
+            self.assertTrue(chk['ok'], chk)
+
+            hidden_src = {'version': 1, 'type': 'workflow', 'meta': {'title': '隐藏图例', 'legend': {'mode': 'hidden'}}, 'payload': deepcopy(base_payload)}
+            hidden_res = R.render(hidden_src, td_path / 'hidden.html', formats=['svg'])
+            hidden_root = ET.fromstring(Path(hidden_res['artifacts']['svg']['path']).read_text())
+            self.assertFalse(any(el.get('data-legend') is not None for el in hidden_root.iter()))
+
+            custom_src = {
+                'version': 1,
+                'type': 'workflow',
+                'meta': {'title': '自定义图例', 'legend': {'entries': {'backend': {'label': 'Agent 逻辑'}}}},
+                'payload': deepcopy(base_payload),
+            }
+            custom_res = R.render(custom_src, td_path / 'custom.html', formats=['svg'])
+            custom_svg = Path(custom_res['artifacts']['svg']['path']).read_text()
+            self.assertIn('Agent 逻辑', custom_svg)
+            self.assertIn('前端', custom_svg)
 
 
 if __name__=='__main__':unittest.main()

@@ -19,7 +19,7 @@ python3 scripts/doctor.py
 python3 scripts/gen_image.py --stdin -o new-figure.png < figure-prompt.txt
 ```
 
-若没有显式配置其他 HTTP 后端，且本机 Ferry 与缓存客户端就绪，`gen_image.py` 会自动选择 `ferry_codex`。也可显式设置 `CI_IMAGE_PROVIDER=ferry_codex`。用户明确要求文生图与既有风格时，不因标签较多而静默改用 SVG／工程流程图。
+若没有显式配置其他 HTTP 后端，且本机 Ferry 与缓存客户端就绪，`gen_image.py` 会自动选择 `ferry_codex`。也可显式设置 `CI_IMAGE_PROVIDER=ferry_codex`。常规严谨流程图、分支与架构图仍归 `engineering-docs`；仅用户显式要求以文生图方式绘制时才走本适配器生成，不静默越轨改换风格。
 
 输出是新文件，已有文件不会被覆盖；包括原生图片、PNG（必要时转换编码）和 `.receipt.json`。收据保留原生来源路径、原始与最终 SHA256、输入提示词 SHA256、尺寸；`.events.jsonl` 保留客户端执行证据。日志与提示词仅留本机。
 

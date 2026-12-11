@@ -712,6 +712,28 @@ class DiagramCheckTests(unittest.TestCase):
             self.assertTrue(any("foreignObject" in e for e in r["errors"]))
             self.assertTrue(any("最小字号" in e for e in r["errors"]))
 
+    def test_archify_typed_svg_font_floor_in_standard_svg_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svg_8px = (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 813 400" '
+                'data-diagram-kit="1" data-quality-profile="standard">'
+                '<text x="20" y="30" font-size="8px">辅助标签</text>'
+                '<text x="20" y="60" font-size="12px">主节点标题</text></svg>'
+            )
+            p = Path(tmp) / "typed.svg"
+            p.write_text(svg_8px, encoding="utf-8")
+            self.assertFalse(diagram_check.static_check(p, standard_svg=False)["ok"])
+            std = diagram_check.static_check(p, standard_svg=True)
+            self.assertTrue(std["ok"], std)
+            self.assertTrue(any("7.9px" in w for w in std["warnings"]))
+
+            svg_5px = svg_8px.replace('font-size="8px"', 'font-size="5px"')
+            p.write_text(svg_5px, encoding="utf-8")
+            self.assertFalse(diagram_check.static_check(p, standard_svg=True)["ok"])
+
+            plain_p = self.write(tmp, '<text x="20" y="30" font-size="7.5">普通字</text>', w=800, h=400)
+            self.assertFalse(diagram_check.static_check(plain_p, standard_svg=True)["ok"])
+
     def test_rainbow_palette_and_tall_strip_warn(self):
         colors = ["#E53935", "#43A047", "#1E88E5", "#FDD835", "#8E24AA"]
         rects = "".join(f'<rect x="{i*50}" y="0" width="40" height="40" fill="{c}"/>' for i, c in enumerate(colors))

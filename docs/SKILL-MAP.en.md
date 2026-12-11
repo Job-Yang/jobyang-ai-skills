@@ -64,7 +64,7 @@ Status: ✅ available　⏸ deferred　❌ rejected
 | ✅ writing-craft | Single-branch writer across `sharing` (talks/retros/slides), `opinion` (plain essays/notes ≤120 chars), `tangshan` (column essays) | Prevents conflicting hybrid style rules |
 | ✅ sansi-erhouxing | Reads full skeleton before structural edits (light edits bypass) | Prevents patchy edits without blocking typos |
 | ✅ haohao-eval | Blind evaluation, daily recall & regression gating for rewrites | Independent eval bench |
-| ✅ content-infographic | Zero-dependency SVG/PNG infographics & covers tightly locked to text | Standalone explanatory diagrams |
+| ✅ content-infographic | High-freedom T2I covers, conceptual metaphors & sparse-label visual hooks locked to prose | 2K API/MCP first (quota fallback to built-in) + no img2img loops + pre/post gates |
 
 ### Group 5 · Personal Intelligence, Context & Media (`personal-tools`)
 

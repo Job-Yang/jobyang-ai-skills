@@ -1,89 +1,74 @@
-# 跨平台后端：文生图怎么接（适配器口子，核心不动）
+# 跨平台能力分级、2K 甜点配置与文生图后端接入
 
-确定性渲染器（`render_infographic.py`）只依赖 Python 标准库 + 系统转换器，**任何能跑 Python 3.8+
-的环境都能用**——这是本技能跨平台的底盘，也是绝大多数信息图的主路径。真正随平台变化的只有
-"文生图"这一下。本文件把它收敛成一个**适配器口子**：换平台只补一个适配器，技能的核心
-（中心思想、选后端、图文咬合、视觉语言、渲染器）一律不动，绝不因为换平台推翻架构。
+技能本体不绑定任何一家模型厂商。所有写作与视觉规范独立于底层图像引擎；换平台或升级模型时，只需要调整这里的接入方式，不动技能判断逻辑。
 
-> 进场先跑 `python3 scripts/doctor.py`：它把当前环境的能力和缺口列清楚。
+> 进场先跑 `python3 scripts/doctor.py`：探测对账、图片质检与桥接脚本状态；宿主原生与插件工具由 Agent 当场查自身工具清单。
 
-## 设计原则：核心稳定，适配收口
+## 一、按实测分辨率与清晰度分三档
 
-- **平台无关的核心**（不随环境变，别在新平台重写）：① 拎中心思想/该不该出图（selection.md）；
-  ② 六类布局 + 确定性渲染器（schema.md / render_infographic.py）；③ 图文咬合（linkage.md / check_linkage.py）；
-  ④ 视觉语言（visual-style.md）。
-- **唯一随平台变的，是"怎么发起一次文生图、产物怎么落地"**。就这一件事，通过三级后端 + 一张适配器登记表收口。
-- **能力缺口必须让用户有感知**：当平台闭环不了文生图时，不静默失败、不假装出图，要明确告诉用户
-  缺什么、可以怎么补，并自动降级（见末尾"缺口告知契约"）。
+为什么把分辨率当成硬门槛？实测表明：3:2 横图下，**1K 档（`1248×832`）与 2K 档（`2496×1664`）输出图片 token 只相差约 30%～50%，但 2K 的像素面积是 1K 的 4 倍**（4K 则更慢且性价比低）。因此 **2K 是中文封面与概念插画的甜点分辨率**，1K 有损快图绝不能用来硬塞多字图：
 
-## 三级后端（按优先级，命中即用）
+| 能力档位 | 典型后端与实测规格 | 本技能策略 |
+|---|---|---|
+| **Tier A · 2K 高清强中文** | `gemini-nano-banana-3` @ `2K`（`2496×1664`）或 OpenAI `gpt-image-1`（`1536×1024` PNG） | 主推用于封面、抽象概念隐喻与 `≤ 6` 处中文大字标签；严谨流程图与分层架构仍交 `engineering-docs` |
+| **Tier B · 1K 快图 / 有损压缩** | 常见 CLI/IDE 内置 1K 快图（如 Antigravity 内置 `1248×832` 有损 JPG） | **只允许画无字氛围图、文章封面或 `1～4` 处特大标题隐喻**，单次从头生成，禁放小字，禁以图改图 |
+| **Tier C · 无可用生图** | 当前宿主无原生/子代理生图、无 MCP，且未配置任何 API | **严禁静默滑落到丑占位图**，按文末缺口契约告知并交付提示词或转结构图 |
 
-1. **宿主原生文生图**（豆包 `image_gen` / Codex gpt-image / Trae 视觉模型）——平台自带，首选。
-2. **文生图 MCP**（Seedream MCP、OpenAI images MCP 等）——平台支持 MCP 时挂一个。
-3. **CLI／HTTP 适配器 `scripts/gen_image.py`**——当前宿主没有直接暴露图工具时，可自动调用已配置的 Ferry＋官方 Codex 原生图工具（无需额外图片 API Key），或使用已有 OpenAI 兼容 endpoint＋key。Ferry 适配只负责生成和保存，视觉及文字仍需逐图验收。
+## 二、三级后端自动发现顺序（高画质优先 ＋ 缺额自动降级）
 
-三选一即可。一个都没有：**渲染器那条路仍然完整可用**（步骤/对比/多标签图不受影响）；
-具象场景图改用渲染器的 `metaphor` 几何版，或只交付提示词让用户自行出图，并按契约告知缺口。
+1. **已配置的高配文生图接口或图像插件（质量优先）**
+   - 当本机显式配好 `CI_IMAGE_PROVIDER` ＋ `CI_IMAGE_MODEL` ＋ 密钥（如 Gemini Nano Banana 3 @ `2K`），或宿主挂载高分文生图 MCP（如 Seedream / Imagen / GPT-Image MCP）时优先走这里。
+   - **配额自动降级契约**：若调用 `gen_image.py` 返回退出码 `3`（配额耗尽或限流，HTTP 429/`RESOURCE_EXHAUSTED`），必须向用户如实说明原因，并自动平滑降级到第 2 档宿主内置工具出图（同步收紧文字到 Tier B 少字大字档）。
+2. **宿主原生图像工具或内置生图子代理（零配置，吃宿主会员额度）**
+   - 例如 Antigravity 内置 `image-generator` 子代理（默认走宿主 Google AI 会员配额）、豆包 `image_gen`、Codex 原生图像工具、Trae 视觉/生图模型。
+   - 无需用户额外填 API Key 即可开箱出图，但调用黑盒子代理时**必须附上文末防叠改派单模板**。
+3. **本机其它桥接适配**
+   - 本机 Ferry ＋ 官方 Codex 原生图（`ferry_codex`），或 `command` 包装任意厂商 CLI。
 
-## 各平台现状（2026-10 查证；能力更新快，以当场 doctor + 工具清单为准）
+## 三、Google AI Ultra 配套 Nano Banana 3+（2K 自动追新）接法与通用环境变量
 
-| 平台 | 渲染器 | 原生文生图 | 文生图 MCP/HTTP |
-|---|---|---|---|
-| **豆包工作** | ✅ | ✅ `image_gen`（Seedream 5.x，已真机验证单标签封面/场景） | 无需 |
-| **Claude Code** | ✅（终端可直接出 SVG/HTML） | Claude 本体不生位图；可调用图像工具 | 已验证 `gen_image.py` → Ferry＋官方 Codex 原生图工具；复用本机账号，不必额外图片 API Key；也兼容其它 MCP/HTTP 后端 |
-| **Codex（OpenAI）** | ✅ | ✅ Codex app 用 gpt-image-1.5；Responses API 有 image 工具 | API key + gen_image.py 或 MCP |
-| **Trae（字节）** | ✅ | 方舟 Agent Plan Medium+ 含图片配额，配视觉模型开通 | ModelArk Seedream MCP（`.trae/mcp.json`）/ 方舟 endpoint |
-| Cursor / 其它 Codex 类 | ✅ | 看版本 | 挂 MCP 或配 key |
+如果你持有 Google AI Ultra 会员，可在 Google AI Studio 领取每月配套开发者信用额度并创建 API Key。建议把 `CI_IMAGE_MODEL` 设为 `auto`——脚本会在每次出图前实时读取 `:models` 列表并按代次自动挑选最新旗舰图像模型（今天自动选中 `gemini-nano-banana-3`，以后出了 3.5 / 4 无需改代码或配置即自动升级），且默认采用 `2K` 甜点清晰度；额度用完或未配置时自动退回宿主内置工具：
 
-## gen_image.py（HTTP 适配器，零三方依赖）
-
-只走环境变量，**不把 key 写进命令行或文件**：
+1. 用持有会员的个人账号打开 [Google AI Studio 账单页](https://aistudio.google.com/billing) 确认关联计费项目并领取会员开发者额度。
+2. 打开 [API Key 页面](https://aistudio.google.com/apikey) 创建一枚 Gemini API Key。
+3. 可直接设为本机私密配置文件 `~/.config/content-infographic/env`（推荐 `chmod 600`，跨会话免重复 export 且不进仓库），或直接在终端 export 后跑一次自检（密钥仅走环境变量或 `600` 私密文件，不写进仓库）：
 
 ```bash
-# 火山方舟 Seedream（OpenAI 兼容）
+# 1) Gemini 图像自动追新（auto 实时追 Nano Banana 3 → 3.5 → 4；默认 2K = 2496x1664，兼容 GEMINI_API_KEY）
+export CI_IMAGE_PROVIDER=gemini
+export CI_IMAGE_MODEL=auto
+export CI_IMAGE_SIZE=2K
+export GEMINI_API_KEY=<你的_AI_Studio_Key>
+python3 scripts/doctor.py --ping
+
+# 2) OpenAI 兼容 / 火山方舟 Seedream
 export CI_IMAGE_PROVIDER=ark
 export CI_IMAGE_BASE_URL=https://ark.cn-beijing.volces.com/api/v3
+export CI_IMAGE_MODEL=doubao-seedream-5-0
 export CI_IMAGE_API_KEY=<key>
-export CI_IMAGE_MODEL=doubao-seedream-4-0
 python3 scripts/gen_image.py "提示词" -o out.png
-# OpenAI：CI_IMAGE_PROVIDER=openai / BASE https://api.openai.com/v1 / MODEL gpt-image-1
-python3 scripts/gen_image.py "..." --dry-run -o out.png   # 不耗额度，验证请求构造
-python3 scripts/doctor.py --ping                          # 配了 key 后真发一张最小图端到端验证
+
+# 3) 自检端点与参数构造（不消耗生图额度）
+python3 scripts/gen_image.py "ping" --dry-run -o out.png
 ```
 
-`provider=generic` 可自定义 `CI_IMAGE_PATH` / `CI_IMAGE_URL_FIELD` 适配非标准但接近 OpenAI 的服务；
-`provider=command` 可包任意厂商 CLI（从 stdout 抓图片 URL，支持中文提示词、非 ASCII URL 自动编码）。
+`provider=generic` 支持 `CI_IMAGE_PATH` / `CI_IMAGE_URL_FIELD` / `CI_IMAGE_B64_FIELD` 自定义字段；`provider=command` 支持通过 `CI_IMAGE_COMMAND` 包装任意厂商命令行工具。
 
-## 3 步自接线口子（到任何新平台，照做，核心不改）
+## 四、子代理防叠改派单模板（调内置生图子代理必附）
 
-1. **盘点**：跑 `doctor.py`；看自己的工具清单有没有原生文生图、有没有图像类 MCP（名含 seedream /
-   image / gpt-image / draw）；有没有可用的 OpenAI 兼容 key。
-2. **登记适配器**：在下表补一行——①用哪个工具/命令发起；②入参怎么传（提示词、尺寸、数量、
-   编辑时的母版 URL）；③产物怎么落地（URL → fetch_image.py，还是直接给本地文件）。
-   风格前缀、选后端、图文咬合全部复用，不在适配器里另起一套。
-3. **验证**：用一张"单标签"图真机出一次（短中文清晰、无多余乱字、能下载到真 PNG），
-   再确认一次多标签图确实糊（坐实多标签走渲染器）。结果写回"已验证"列。
+由于内置生图子代理看不到本技能规则、且容易为了修一个偏旁自己连做多轮有损 `ImagePaths` 重绘，每次派单给内置生图子代理时**原样附上这段约束**：
 
-## 适配器登记表（新平台补这里）
+```text
+【执行铁律（必守）】
+1. 只允许从零调用 1 次生图工具生成新图，绝不允许传入参考图（ImagePaths）做二次编辑或局部重绘！
+2. 若出图后你自己发现有错字、裁边或元素漏画，严禁自行再调工具修改原图；请直接返回本次生成的文件路径和如实问题描述，交由主流程修改提示词后决定是否从头重出或改走矢量画图。
+3. 四周必须留出至少 10%～12% 干净空白边距，严禁文字贴边裁切；除引号清单外禁止印任何小号英文乱码或装饰小字。
+```
 
-| 平台 | 发起方式 | 入参要点 | 产物落地 | 已验证 |
-|---|---|---|---|---|
-| 豆包工作 | 原生 `image_gen` | `request_list[{prompt,width,height,model_version}]`；编辑用 `image_edit` 传母版 | CDN URL → fetch_image.py | ✅ 2026-10 |
-| Claude Code | gen_image.py 自动选择 ferry_codex，调用 Ferry＋官方 Codex 原生图片工具 | 本机既有 Ferry 账号，独立 CODEX_HOME；见 [ferry-codex.md](ferry-codex.md) | 原生缓存图片→格式规范化→本地文件与收据 | ✅ 2026-11-05：真实含字图＋飞书写入＋下载回读 SHA256 一致 |
-| Codex | gpt-image / Responses images / MCP | —— | URL/文件 | 未验证 |
-| Trae | ModelArk Seedream MCP / 方舟 endpoint | `seedream_generate_image` | URL → fetch_image.py | 未验证 |
-| _新平台_ | | | | |
+## 五、缺口告知契约（Tier C 无生图时必守）
 
-## 缺口告知契约（闭环不了时必须对用户说清楚）
+当三级探测均不可用或全部失败时，绝不静默伪造占位图：
 
-当文生图在当前平台不可用（三级都没有 / 调用失败 / 鉴权缺失）时：
-
-1. **明说缺什么**，例如："当前环境没有原生文生图工具，也没配文生图 MCP 或 CI_IMAGE_API_KEY，
-   具象场景图这一步做不了。" 不要静默跳过或谎称已出图。
-2. **给出怎么补**：列最小动作——"挂一个 Seedream MCP" 或 "按 backends.md 配 CI_IMAGE_* 后跑 doctor --ping"。
-3. **立即降级、保证主目标不塌**：该图改用渲染器（步骤/对比走确定性图；比喻走 `metaphor` 几何版），
-   或只把完整提示词交付给用户自行出图；正文理解不依赖那张图也能成立。
-4. `doctor.py` 的报告本身就是这份告知的机器版：核心（SVG）不可用=fail；只是文生图缺=warn，
-   不影响渲染器正常使用。
-
-不变量：任何后端出的图都要过 check_linkage 对账 + 出图后人工核对；适配器只负责"把提示词变成一张 PNG"。
+1. **明说缺口**：明确告诉用户当前宿主未发现原生生图工具或可用 MCP，且未配置环境变量密钥。
+2. **给出最小补齐动作**：提示启用宿主生图能力，或按上文环境变量示例配置 Nano Banana 3 @ 2K 并运行 `doctor.py --ping`。
+3. **保底交付价值**：结构类图直接转交 `engineering-docs` 的 `diagram_kit`；封面或概念插画跑完 `check_linkage.py` 对账后，直接交付可复制使用的「视觉预设提示词 + 精确上屏文字清单 + 过渡句」。

@@ -130,9 +130,9 @@ def main() -> int:
         ("tests:me-context:selftest", ["bash", "tests/run_selftest.sh"], SKILLS_ROOT / "me-context"),
         ("tests:png-compress", [media_py, "-m", "unittest", "discover", "-s", "tests", "-t", "tests"], SKILLS_ROOT / "png-compress"),
         ("tests:video-reader", [media_py, "-m", "unittest", "discover", "-s", "tests", "-t", "tests"], SKILLS_ROOT / "video-reader"),
-        ("tests:content-infographic:render", [sys.executable, "tests/test_render.py"], SKILLS_ROOT / "content-infographic"),
         ("tests:content-infographic:linkage", [sys.executable, "tests/test_linkage.py"], SKILLS_ROOT / "content-infographic"),
         ("tests:content-infographic:backends", [sys.executable, "tests/test_backends.py"], SKILLS_ROOT / "content-infographic"),
+        ("tests:content-infographic:check_image", [sys.executable, "tests/test_check_image.py"], SKILLS_ROOT / "content-infographic"),
     ])
 
     total = len(repo_checks) + len(skill_checks)
